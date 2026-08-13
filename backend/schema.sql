@@ -478,6 +478,18 @@ FROM niveaux, (VALUES
 ) AS m(nom, ordre)
 WHERE niveaux.code = 'BEPC';
 
+-- Matières de départ pour le BAC (assez standardisées) — rien pour la
+-- Licence, qui varie trop selon la filière : à ajouter depuis l'écran
+-- admin "Matières" au cas par cas.
+INSERT INTO matieres (niveau_id, nom, ordre)
+SELECT id, m.nom, m.ordre
+FROM niveaux, (VALUES
+    ('Français', 1), ('Mathématiques', 2), ('Philosophie', 3),
+    ('Histoire-Géographie', 4), ('Anglais', 5), ('Physique-Chimie', 6),
+    ('SVT', 7), ('Culture générale', 8)
+) AS m(nom, ordre)
+WHERE niveaux.code = 'BAC';
+
 INSERT INTO badges (code, nom, description, icone) VALUES
     ('premier_pas', 'Premier pas', 'Réussir sa première question', '🏅'),
     ('cent_questions', '100 questions réussies', 'Cumuler 100 bonnes réponses', '🏅'),

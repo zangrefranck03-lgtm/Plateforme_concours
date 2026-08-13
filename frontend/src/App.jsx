@@ -18,6 +18,7 @@ import Profil from './pages/candidat/Profil';
 import DashboardAdmin from './pages/admin/DashboardAdmin';
 import FileValidation from './pages/admin/FileValidation';
 import Questions from './pages/admin/Questions';
+import Matieres from './pages/admin/Matieres';
 import Concours from './pages/admin/Concours';
 import Sources from './pages/admin/Sources';
 import AbonnementsAdmin from './pages/admin/AbonnementsAdmin';
@@ -49,6 +50,7 @@ export default function App() {
         <Route index element={<DashboardAdmin />} />
         <Route path="validation" element={<FileValidation />} />
         <Route path="questions" element={<Questions />} />
+        <Route path="matieres" element={<Matieres />} />
         <Route path="concours" element={<Concours />} />
         <Route path="sources" element={<Sources />} />
         <Route path="abonnements" element={<AbonnementsAdmin />} />

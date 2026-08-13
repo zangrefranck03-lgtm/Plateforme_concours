@@ -36,4 +36,47 @@ async function listerSousThemes(req, res) {
   }
 }
 
-module.exports = { listerMatieres, listerSousThemes };
+// POST /api/matieres — création d'une matière pour un niveau (admin)
+async function creerMatiere(req, res) {
+  try {
+    const { niveau_id, nom, ordre } = req.body;
+    if (!niveau_id || !nom) {
+      return res.status(400).json({ erreur: 'Champs obligatoires : niveau_id, nom' });
+    }
+    const result = await pool.query(
+      `INSERT INTO matieres (niveau_id, nom, ordre) VALUES ($1, $2, COALESCE($3, 0)) RETURNING *`,
+      [niveau_id, nom, ordre]
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    if (err.code === '23505') {
+      return res.status(409).json({ erreur: 'Cette matière existe déjà pour ce niveau' });
+    }
+    console.error('Erreur lors de la création de la matière :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
+// POST /api/matieres/:id/sous-themes — création d'un sous-thème (admin)
+async function creerSousTheme(req, res) {
+  try {
+    const { id } = req.params;
+    const { nom, ordre } = req.body;
+    if (!nom) {
+      return res.status(400).json({ erreur: 'Champ obligatoire : nom' });
+    }
+    const result = await pool.query(
+      `INSERT INTO sous_themes (matiere_id, nom, ordre) VALUES ($1, $2, COALESCE($3, 0)) RETURNING *`,
+      [id, nom, ordre]
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    if (err.code === '23505') {
+      return res.status(409).json({ erreur: 'Ce sous-thème existe déjà pour cette matière' });
+    }
+    console.error('Erreur lors de la création du sous-thème :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
+module.exports = { listerMatieres, listerSousThemes, creerMatiere, creerSousTheme };

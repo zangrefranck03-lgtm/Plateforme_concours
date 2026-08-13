@@ -5,6 +5,7 @@ const LIENS = [
   { chemin: '/admin', libelle: 'Tableau de bord', icone: '▦' },
   { chemin: '/admin/validation', libelle: 'File de validation', icone: '✓' },
   { chemin: '/admin/questions', libelle: 'Banque de questions', icone: '≡' },
+  { chemin: '/admin/matieres', libelle: 'Matières', icone: '📚' },
   { chemin: '/admin/concours', libelle: 'Concours', icone: '★' },
   { chemin: '/admin/sources', libelle: 'Sources', icone: '⌘' },
   { chemin: '/admin/abonnements', libelle: 'Abonnements & paiements', icone: '$' },
