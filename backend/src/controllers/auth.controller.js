@@ -1,0 +1,99 @@
+const bcrypt = require('bcryptjs');
+const pool = require('../config/db');
+const { genererToken } = require('../utils/jwt');
+
+const NB_TOURS_HACHAGE = 10;
+
+// POST /api/auth/inscription — toujours role='candidat'. Les comptes admin
+// se créent uniquement via le script scripts/creer-admin.js, jamais via
+// une route publique.
+async function inscription(req, res) {
+  try {
+    const { nom_complet, email, mot_de_passe, telephone } = req.body;
+    if (!nom_complet || !email || !mot_de_passe) {
+      return res.status(400).json({ erreur: 'Champs obligatoires : nom_complet, email, mot_de_passe' });
+    }
+    if (mot_de_passe.length < 8) {
+      return res.status(400).json({ erreur: 'Le mot de passe doit contenir au moins 8 caractères' });
+    }
+    if (!/[a-zA-Z]/.test(mot_de_passe) || !/[0-9]/.test(mot_de_passe)) {
+      return res.status(400).json({ erreur: 'Le mot de passe doit contenir au moins une lettre et un chiffre' });
+    }
+
+    const existe = await pool.query('SELECT id FROM utilisateurs WHERE email = $1', [email.toLowerCase()]);
+    if (existe.rows.length > 0) {
+      return res.status(409).json({ erreur: 'Un compte existe déjà avec cet email' });
+    }
+
+    const hash = await bcrypt.hash(mot_de_passe, NB_TOURS_HACHAGE);
+    const result = await pool.query(
+      `INSERT INTO utilisateurs (nom_complet, email, mot_de_passe_hash, telephone, role)
+       VALUES ($1, $2, $3, $4, 'candidat')
+       RETURNING id, nom_complet, email, role, date_creation`,
+      [nom_complet, email.toLowerCase(), hash, telephone || null]
+    );
+
+    const utilisateur = result.rows[0];
+    const token = genererToken(utilisateur);
+    res.status(201).json({ utilisateur, token });
+  } catch (err) {
+    console.error('Erreur lors de l\'inscription :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
+// POST /api/auth/connexion
+async function connexion(req, res) {
+  try {
+    const { email, mot_de_passe } = req.body;
+    if (!email || !mot_de_passe) {
+      return res.status(400).json({ erreur: 'Champs obligatoires : email, mot_de_passe' });
+    }
+
+    const result = await pool.query(
+      'SELECT id, nom_complet, email, mot_de_passe_hash, role, actif FROM utilisateurs WHERE email = $1',
+      [email.toLowerCase()]
+    );
+    if (result.rows.length === 0) {
+      return res.status(401).json({ erreur: 'Email ou mot de passe incorrect' });
+    }
+
+    const utilisateur = result.rows[0];
+    if (!utilisateur.actif) {
+      return res.status(403).json({ erreur: 'Ce compte a été désactivé' });
+    }
+
+    const motDePasseValide = await bcrypt.compare(mot_de_passe, utilisateur.mot_de_passe_hash);
+    if (!motDePasseValide) {
+      return res.status(401).json({ erreur: 'Email ou mot de passe incorrect' });
+    }
+
+    await pool.query('UPDATE utilisateurs SET derniere_connexion = now() WHERE id = $1', [utilisateur.id]);
+
+    const token = genererToken(utilisateur);
+    delete utilisateur.mot_de_passe_hash;
+    res.json({ utilisateur, token });
+  } catch (err) {
+    console.error('Erreur lors de la connexion :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
+// GET /api/auth/moi — profil de l'utilisateur connecté
+async function profil(req, res) {
+  try {
+    const result = await pool.query(
+      'SELECT id, nom_complet, email, telephone, role, date_creation FROM utilisateurs WHERE id = $1',
+      [req.user.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ erreur: 'Utilisateur introuvable' });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('Erreur lors de la récupération du profil :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
+module.exports = { inscription, connexion, profil };

@@ -1,0 +1,32 @@
+const rateLimit = require('express-rate-limit');
+
+// Anti brute-force sur la connexion : 15 tentatives / 15 min par IP.
+// Le message reste générique — ne jamais indiquer si c'est l'email ou le
+// mot de passe qui a échoué, ni si le compte existe.
+const limiteurConnexion = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  message: { erreur: 'Trop de tentatives de connexion. Réessaie dans quelques minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Anti-spam sur l'inscription : 10 comptes / heure par IP.
+const limiteurInscription = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  message: { erreur: 'Trop de comptes créés depuis cette adresse. Réessaie plus tard.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Limite générale sur toute l'API, filet de sécurité contre les abus /
+// bugs client qui spammeraient des requêtes (300 req / 15 min / IP).
+const limiteurGlobal = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+module.exports = { limiteurConnexion, limiteurInscription, limiteurGlobal };

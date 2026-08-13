@@ -1,0 +1,122 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { api } from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
+import { styleMatiere } from '../../utils/matieres';
+import Etoiles from '../../components/Etoiles';
+
+function premierPrenom(nomComplet) {
+  return (nomComplet || '').trim().split(' ')[0];
+}
+
+export default function DashboardCandidat() {
+  const { utilisateur } = useAuth();
+  const [gami, setGami] = useState(null);
+  const [dues, setDues] = useState(null);
+  const [matieres, setMatieres] = useState(null);
+  const [abonnement, setAbonnement] = useState(null);
+  const [objectif, setObjectif] = useState(null);
+
+  useEffect(() => {
+    api.get('/gamification/moi').then(setGami);
+    api.get('/revisions/statistiques').then((s) => setDues(Number(s.nb_dues_aujourdhui)));
+    api.get('/revisions/matieres').then(setMatieres);
+    api.get('/abonnements/moi').then(setAbonnement);
+    api.get('/objectif/moi').then(setObjectif);
+  }, []);
+
+  const objectifJour = 15; // nombre de questions visées par jour, fixe pour l'instant
+  const dejaFaitesAujourdhui = gami?.actif_aujourdhui ? Math.min(objectifJour, dues === 0 ? objectifJour : objectifJour - (dues || 0)) : 0;
+  const pourcentageJour = gami ? Math.min(100, Math.round((dejaFaitesAujourdhui / objectifJour) * 100)) : 0;
+
+  return (
+    <div className="px-5 py-6 space-y-6">
+      <div>
+        <h1 className="font-display font-semibold text-2xl text-encre">
+          Bonjour {premierPrenom(utilisateur?.nom_complet)} 👋
+        </h1>
+        <p className="font-corps text-ardoise text-sm mt-0.5">Prêt pour ta session ?</p>
+      </div>
+
+      <div className="flex gap-3">
+        <div className="flex-1 bg-white border border-encre-100 rounded-xl px-4 py-3 flex items-center gap-2">
+          <span className="text-2xl">🔥</span>
+          <div>
+            <p className="font-donnee font-semibold text-encre leading-none">{gami?.serie_jours_consecutifs ?? '—'}</p>
+            <p className="font-corps text-xs text-ardoise">jours de suite</p>
+          </div>
+        </div>
+        <div className="flex-1 bg-white border border-encre-100 rounded-xl px-4 py-3 flex items-center gap-2">
+          <span className="text-2xl">⭐</span>
+          <div>
+            <p className="font-donnee font-semibold text-encre leading-none">{gami?.xp_total ?? '—'}</p>
+            <p className="font-corps text-xs text-ardoise">XP · niveau {gami?.niveau ?? '—'}</p>
+          </div>
+        </div>
+      </div>
+
+      {!abonnement?.actif && abonnement !== null && (
+        <div className="bg-or-100 border border-or-400 rounded-xl px-4 py-3">
+          <p className="font-corps text-sm text-encre-600">
+            Tu n'as pas d'abonnement actif.{' '}
+            <Link to="/abonnement" className="font-semibold text-or-600 underline">S'abonner</Link>
+          </p>
+        </div>
+      )}
+
+      {objectif?.jours_restants !== undefined && objectif.jours_restants >= 0 && (
+        <Link to="/profil" className="block bg-white border border-encre-100 rounded-xl px-4 py-3">
+          <p className="font-corps text-xs text-ardoise">🎓 Objectif {objectif.niveau_nom}</p>
+          <p className="font-donnee font-semibold text-encre">{objectif.jours_restants} jours restants</p>
+        </Link>
+      )}
+
+      <Link to="/revisions" className="block bg-encre rounded-2xl px-5 py-5 hover:bg-encre-600 transition">
+        <p className="font-corps text-xs text-or font-semibold tracking-wide uppercase">🎯 Objectif du jour</p>
+        <p className="font-display font-semibold text-lg text-papier mt-1">
+          {dues > 0 ? `${dues} question${dues > 1 ? 's' : ''}` : 'Nouvelles questions'}
+        </p>
+        <div className="h-2 bg-encre-400 rounded-full overflow-hidden mt-3">
+          <div className="h-full bg-or transition-all" style={{ width: `${pourcentageJour}%` }} />
+        </div>
+        <p className="font-corps text-sm text-or font-semibold mt-3">Continuer →</p>
+      </Link>
+
+      <div>
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="font-display font-semibold text-lg text-encre">Choisis ton entraînement</h2>
+          <Link to="/progression" className="font-corps text-xs text-or font-semibold">Voir ma progression →</Link>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          {matieres === null && <p className="col-span-2 font-corps text-sm text-ardoise">Chargement...</p>}
+          {matieres?.map((m) => {
+            const style = styleMatiere(m.nom);
+            return (
+              <Link
+                key={m.id} to="/revisions"
+                className="bg-white border border-encre-100 rounded-xl p-4 hover:border-or transition"
+              >
+                <div
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-lg mb-2"
+                  style={{ backgroundColor: `${style.couleur}1A` }}
+                >
+                  {style.icone}
+                </div>
+                <p className="font-corps font-semibold text-encre text-sm">{m.nom}</p>
+                <Etoiles taux={m.taux_reussite} taille="text-xs" />
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+
+      <Link
+        to="/examens"
+        className="block bg-white border border-encre-100 rounded-xl px-5 py-4 hover:border-or transition"
+      >
+        <p className="font-display font-semibold text-encre">🔥 Passer un examen blanc</p>
+        <p className="font-corps text-sm text-ardoise mt-0.5">Teste-toi en conditions réelles →</p>
+      </Link>
+    </div>
+  );
+}

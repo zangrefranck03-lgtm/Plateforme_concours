@@ -1,0 +1,245 @@
+const pool = require('../config/db');
+const { evaluerReponse } = require('../utils/evaluation');
+const { verifierEtAttribuerBadges } = require('../utils/badges');
+
+// POST /api/examens  { niveau_id, matiere_id?, concours_id?, nb_questions, bareme? }
+// Sélectionne aléatoirement des questions validées correspondant aux
+// critères, crée l'examen et ses lignes examen_questions, puis renvoie
+// les questions SANS la réponse correcte (elle serait sinon visible dans
+// le réseau avant même que le candidat ait répondu).
+async function demarrerExamen(req, res) {
+  const client = await pool.connect();
+  try {
+    const { niveau_id, matiere_id, concours_id, bareme } = req.body;
+    const nbQuestions = parseInt(req.body.nb_questions, 10) || 20;
+
+    if (!niveau_id) {
+      return res.status(400).json({ erreur: 'Champ obligatoire : niveau_id' });
+    }
+    if (nbQuestions < 1 || nbQuestions > 100) {
+      return res.status(400).json({ erreur: 'nb_questions doit être entre 1 et 100' });
+    }
+
+    const conditions = [`statut = 'validee'`, `niveau_id = $1`];
+    const params = [niveau_id];
+    if (matiere_id) {
+      params.push(matiere_id);
+      conditions.push(`matiere_id = $${params.length}`);
+    }
+    if (concours_id) {
+      params.push(concours_id);
+      conditions.push(`concours_id = $${params.length}`);
+    }
+    params.push(nbQuestions);
+
+    await client.query('BEGIN');
+
+    const questions = await client.query(
+      `SELECT id, enonce, choix, type_question_id, difficulte, type_reponse
+       FROM questions
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY random()
+       LIMIT $${params.length}`,
+      params
+    );
+
+    if (questions.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ erreur: 'Aucune question validée ne correspond à ces critères' });
+    }
+
+    const examen = await client.query(
+      `INSERT INTO examens_blancs (utilisateur_id, niveau_id, matiere_id, duree_secondes, bareme, statut)
+       VALUES ($1, $2, $3, 0, COALESCE($4, 20), 'en_cours') RETURNING *`,
+      [req.user.id, niveau_id, matiere_id || null, bareme]
+    );
+
+    let ordre = 1;
+    for (const q of questions.rows) {
+      await client.query(
+        `INSERT INTO examen_questions (examen_id, question_id, ordre) VALUES ($1, $2, $3)`,
+        [examen.rows[0].id, q.id, ordre]
+      );
+      ordre += 1;
+    }
+
+    await client.query('COMMIT');
+
+    res.status(201).json({
+      examen: examen.rows[0],
+      // reponse_correcte volontairement absente ici
+      questions: questions.rows.map((q) => ({
+        id: q.id, ordre: questions.rows.indexOf(q) + 1, enonce: q.enonce,
+        choix: q.choix, type_reponse: q.type_reponse, difficulte: q.difficulte,
+      })),
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('Erreur lors du démarrage de l\'examen :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  } finally {
+    client.release();
+  }
+}
+
+async function verifierProprietaire(examenId, utilisateurId) {
+  const result = await pool.query('SELECT * FROM examens_blancs WHERE id = $1', [examenId]);
+  if (result.rows.length === 0) return { existe: false };
+  return { existe: true, examen: result.rows[0], estProprietaire: result.rows[0].utilisateur_id === utilisateurId };
+}
+
+// POST /api/examens/:id/reponses  { question_id, reponse_donnee, temps_reponse_secondes }
+async function repondre(req, res) {
+  try {
+    const { id } = req.params;
+    const { question_id, reponse_donnee, temps_reponse_secondes } = req.body;
+    if (!question_id) {
+      return res.status(400).json({ erreur: 'Champ obligatoire : question_id' });
+    }
+
+    const check = await verifierProprietaire(id, req.user.id);
+    if (!check.existe) return res.status(404).json({ erreur: 'Examen introuvable' });
+    if (!check.estProprietaire) return res.status(403).json({ erreur: 'Cet examen ne vous appartient pas' });
+    if (check.examen.statut !== 'en_cours') {
+      return res.status(409).json({ erreur: 'Cet examen est déjà terminé' });
+    }
+
+    const question = await pool.query(
+      'SELECT type_reponse, reponse_correcte FROM questions WHERE id = $1', [question_id]
+    );
+    if (question.rows.length === 0) return res.status(404).json({ erreur: 'Question introuvable' });
+
+    const estCorrecte = evaluerReponse(question.rows[0], reponse_donnee);
+
+    const result = await pool.query(
+      `UPDATE examen_questions
+       SET reponse_utilisateur = $1, est_correcte = $2, temps_reponse_secondes = $3
+       WHERE examen_id = $4 AND question_id = $5
+       RETURNING *`,
+      [reponse_donnee, estCorrecte, temps_reponse_secondes || null, id, question_id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ erreur: 'Cette question ne fait pas partie de cet examen' });
+    }
+
+    res.json({ est_correcte: estCorrecte });
+  } catch (err) {
+    console.error('Erreur lors de l\'enregistrement de la réponse :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
+// POST /api/examens/:id/terminer — calcule la note et enregistre chaque
+// réponse dans tentatives_questions (alimente la répétition espacée).
+async function terminerExamen(req, res) {
+  const client = await pool.connect();
+  try {
+    const { id } = req.params;
+    const check = await verifierProprietaire(id, req.user.id);
+    if (!check.existe) return res.status(404).json({ erreur: 'Examen introuvable' });
+    if (!check.estProprietaire) return res.status(403).json({ erreur: 'Cet examen ne vous appartient pas' });
+    if (check.examen.statut !== 'en_cours') {
+      return res.status(409).json({ erreur: 'Cet examen est déjà terminé' });
+    }
+
+    await client.query('BEGIN');
+
+    const reponses = await client.query(
+      'SELECT question_id, reponse_utilisateur, est_correcte, temps_reponse_secondes FROM examen_questions WHERE examen_id = $1',
+      [id]
+    );
+
+    let nbBonnes = 0, nbMauvaises = 0, nbNonReponses = 0;
+    for (const r of reponses.rows) {
+      if (r.reponse_utilisateur === null) {
+        nbNonReponses += 1;
+      } else if (r.est_correcte) {
+        nbBonnes += 1;
+      } else {
+        nbMauvaises += 1;
+      }
+      // Historise chaque réponse dans tentatives_questions — le trigger
+      // met à jour progression_utilisateur automatiquement (répétition
+      // espacée), y compris pour les questions rencontrées en examen.
+      if (r.reponse_utilisateur !== null) {
+        await client.query(
+          `INSERT INTO tentatives_questions (utilisateur_id, question_id, examen_id, reponse_donnee, est_correcte, temps_reponse_secondes)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [req.user.id, r.question_id, id, r.reponse_utilisateur, r.est_correcte, r.temps_reponse_secondes]
+        );
+      }
+    }
+
+    const total = reponses.rows.length;
+    const bareme = parseFloat(check.examen.bareme);
+    const note = total > 0 ? Math.round((nbBonnes / total) * bareme * 100) / 100 : 0;
+
+    const examen = await client.query(
+      `UPDATE examens_blancs
+       SET statut = 'termine', date_fin = now(),
+           duree_secondes = EXTRACT(EPOCH FROM (now() - date_debut))::INTEGER,
+           note = $1, nb_bonnes_reponses = $2, nb_mauvaises_reponses = $3, nb_non_reponses = $4
+       WHERE id = $5 RETURNING *`,
+      [note, nbBonnes, nbMauvaises, nbNonReponses, id]
+    );
+
+    await client.query('COMMIT');
+
+    const nouveauxBadges = await verifierEtAttribuerBadges(req.user.id);
+
+    res.json({ ...examen.rows[0], nouveaux_badges: nouveauxBadges });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('Erreur lors de la finalisation de l\'examen :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  } finally {
+    client.release();
+  }
+}
+
+// GET /api/examens/:id — détail + correction complète (uniquement une
+// fois l'examen terminé, et uniquement pour son propriétaire ou un admin)
+async function obtenirExamen(req, res) {
+  try {
+    const { id } = req.params;
+    const check = await verifierProprietaire(id, req.user.id);
+    if (!check.existe) return res.status(404).json({ erreur: 'Examen introuvable' });
+    if (!check.estProprietaire && req.user.role !== 'admin') {
+      return res.status(403).json({ erreur: 'Cet examen ne vous appartient pas' });
+    }
+
+    const detailSql = check.examen.statut === 'termine'
+      ? `SELECT eq.ordre, eq.reponse_utilisateur, eq.est_correcte, eq.temps_reponse_secondes,
+                q.enonce, q.choix, q.reponse_correcte, q.explication
+         FROM examen_questions eq JOIN questions q ON q.id = eq.question_id
+         WHERE eq.examen_id = $1 ORDER BY eq.ordre`
+      : `SELECT eq.ordre, q.enonce, q.choix, q.type_reponse
+         FROM examen_questions eq JOIN questions q ON q.id = eq.question_id
+         WHERE eq.examen_id = $1 ORDER BY eq.ordre`;
+
+    const details = await pool.query(detailSql, [id]);
+    res.json({ examen: check.examen, questions: details.rows });
+  } catch (err) {
+    console.error('Erreur lors de la récupération de l\'examen :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
+// GET /api/examens/moi — historique des examens du candidat connecté
+async function mesExamens(req, res) {
+  try {
+    const result = await pool.query(
+      `SELECT id, niveau_id, matiere_id, statut, note, bareme,
+              nb_bonnes_reponses, nb_mauvaises_reponses, nb_non_reponses,
+              date_debut, date_fin
+       FROM examens_blancs WHERE utilisateur_id = $1 ORDER BY date_debut DESC`,
+      [req.user.id]
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error('Erreur lors de la récupération des examens :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
+module.exports = { demarrerExamen, repondre, terminerExamen, obtenirExamen, mesExamens };

@@ -1,0 +1,21 @@
+# Dépendances (chaque projet a les siennes, jamais commitées)
+node_modules/
+
+# Secrets — JAMAIS commiter un .env réel, seulement les .env.example
+.env
+.env.local
+*.env
+
+# Builds
+dist/
+dist-ssr/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Éditeurs / OS
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store

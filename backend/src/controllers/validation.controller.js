@@ -1,0 +1,138 @@
+const pool = require('../config/db');
+
+const CHAMPS_MODIFIABLES = ['enonce', 'choix', 'type_reponse', 'reponse_correcte', 'explication', 'sous_theme_id', 'difficulte', 'page_source'];
+
+// GET /api/validation/file — questions en attente, groupées implicitement
+// par matière/sous-thème côté frontend. Inclut le contenu complet pour que
+// l'admin décide sans requête supplémentaire.
+async function fileAttente(req, res) {
+  try {
+    const { matiere_id, sous_theme_id, origine } = req.query;
+    const conditions = [`q.statut IN ('en_attente', 'modifiee')`];
+    const params = [];
+
+    if (matiere_id) {
+      params.push(matiere_id);
+      conditions.push(`q.matiere_id = $${params.length}`);
+    }
+    if (sous_theme_id) {
+      params.push(sous_theme_id);
+      conditions.push(`q.sous_theme_id = $${params.length}`);
+    }
+    if (origine) {
+      params.push(origine);
+      conditions.push(`q.origine = $${params.length}`);
+    }
+
+    const sql = `
+      SELECT q.id, q.enonce, q.choix, q.type_reponse, q.reponse_correcte, q.explication,
+             q.origine, q.statut, q.score_confiance, q.page_source, q.date_creation,
+             n.code AS niveau, m.nom AS matiere, st.nom AS sous_theme,
+             s.nom_fichier AS source_fichier
+      FROM questions q
+      JOIN niveaux n ON n.id = q.niveau_id
+      JOIN matieres m ON m.id = q.matiere_id
+      LEFT JOIN sous_themes st ON st.id = q.sous_theme_id
+      LEFT JOIN sources s ON s.id = q.source_id
+      WHERE ${conditions.join(' AND ')}
+      ORDER BY q.date_creation ASC
+    `;
+    const result = await pool.query(sql, params);
+    res.json(result.rows);
+  } catch (err) {
+    console.error('Erreur lors de la récupération de la file de validation :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
+async function verifierEligible(id) {
+  const result = await pool.query('SELECT statut FROM questions WHERE id = $1', [id]);
+  if (result.rows.length === 0) return { existe: false };
+  const eligible = ['en_attente', 'modifiee'].includes(result.rows[0].statut);
+  return { existe: true, eligible, statutActuel: result.rows[0].statut };
+}
+
+// POST /api/validation/:id/valider  { admin_id }
+// ✅ La question rejoint la banque définitive.
+async function valider(req, res) {
+  try {
+    const { id } = req.params;
+    const adminId = req.user.id;
+
+    const check = await verifierEligible(id);
+    if (!check.existe) return res.status(404).json({ erreur: 'Question introuvable' });
+    if (!check.eligible) {
+      return res.status(409).json({ erreur: `Question déjà au statut '${check.statutActuel}'` });
+    }
+
+    const result = await pool.query(
+      `UPDATE questions SET statut = 'validee', valide_par = $1, date_validation = now(), date_maj = now()
+       WHERE id = $2 RETURNING *`,
+      [adminId, id]
+    );
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('Erreur lors de la validation de la question :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
+// PATCH /api/validation/:id/modifier  { enonce?, choix?, reponse_correcte?, ... }
+// ✏️ Correction manuelle avant validation — la question repasse par la file
+// (statut 'modifiee') pour une validation finale explicite.
+async function modifier(req, res) {
+  try {
+    const { id } = req.params;
+    const champsRecus = Object.keys(req.body).filter((c) => CHAMPS_MODIFIABLES.includes(c));
+
+    const check = await verifierEligible(id);
+    if (!check.existe) return res.status(404).json({ erreur: 'Question introuvable' });
+    if (!check.eligible) {
+      return res.status(409).json({ erreur: `Question déjà au statut '${check.statutActuel}'` });
+    }
+    if (champsRecus.length === 0) {
+      return res.status(400).json({ erreur: 'Aucun champ modifiable fourni' });
+    }
+
+    const sets = champsRecus.map((champ, i) => `${champ} = $${i + 1}`);
+    const valeurs = champsRecus.map((champ) => req.body[champ]);
+    valeurs.push(id);
+
+    const result = await pool.query(
+      `UPDATE questions SET ${sets.join(', ')}, statut = 'modifiee', date_maj = now()
+       WHERE id = $${valeurs.length} RETURNING *`,
+      valeurs
+    );
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('Erreur lors de la modification de la question :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
+// POST /api/validation/:id/rejeter  { admin_id }
+// ❌ La question n'entre pas dans la banque.
+async function rejeter(req, res) {
+  try {
+    const { id } = req.params;
+    const adminId = req.user.id;
+
+    const check = await verifierEligible(id);
+    if (!check.existe) return res.status(404).json({ erreur: 'Question introuvable' });
+    if (!check.eligible) {
+      return res.status(409).json({ erreur: `Question déjà au statut '${check.statutActuel}'` });
+    }
+
+    const result = await pool.query(
+      `UPDATE questions SET statut = 'rejetee', valide_par = $1, date_validation = now(), date_maj = now()
+       WHERE id = $2 RETURNING *`,
+      [adminId, id]
+    );
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('Erreur lors du rejet de la question :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
+module.exports = { fileAttente, valider, modifier, rejeter };

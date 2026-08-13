@@ -1,0 +1,136 @@
+import { useEffect, useState } from 'react';
+import { api } from '../../api/client';
+import RevelationBadge from '../../components/RevelationBadge';
+
+export default function Revisions() {
+  const [questions, setQuestions] = useState(null);
+  const [index, setIndex] = useState(0);
+  const [reponseChoisie, setReponseChoisie] = useState('');
+  const [resultat, setResultat] = useState(null); // { est_correcte, reponse_correcte, explication }
+  const [enCours, setEnCours] = useState(false);
+  const [nouveauxBadges, setNouveauxBadges] = useState([]);
+
+  useEffect(() => {
+    api.get('/revisions/aujourdhui?limite=20').then(setQuestions);
+  }, []);
+
+  async function valider() {
+    if (!reponseChoisie) return;
+    setEnCours(true);
+    try {
+      const r = await api.post('/revisions/repondre', {
+        question_id: questions[index].id,
+        reponse_donnee: reponseChoisie,
+      });
+      setResultat(r);
+      if (r.nouveaux_badges?.length > 0) setNouveauxBadges(r.nouveaux_badges);
+    } finally {
+      setEnCours(false);
+    }
+  }
+
+  function suivante() {
+    setResultat(null);
+    setReponseChoisie('');
+    setIndex((i) => i + 1);
+  }
+
+  if (questions === null) {
+    return <p className="p-6 font-corps text-ardoise">Chargement de tes révisions...</p>;
+  }
+
+  if (questions.length === 0) {
+    return (
+      <div className="p-6 text-center mt-12">
+        <p className="font-display font-semibold text-xl text-encre">Rien à réviser pour l'instant</p>
+        <p className="font-corps text-ardoise mt-2">Reviens plus tard, ou passe un examen blanc pour découvrir de nouvelles questions.</p>
+      </div>
+    );
+  }
+
+  if (index >= questions.length) {
+    return (
+      <div className="p-6 text-center mt-12">
+        <p className="font-display font-semibold text-xl text-encre">Série terminée 🎉</p>
+        <p className="font-corps text-ardoise mt-2">Tu as révisé {questions.length} question{questions.length > 1 ? 's' : ''}. Reviens demain pour la suite.</p>
+      </div>
+    );
+  }
+
+  const q = questions[index];
+
+  return (
+    <div className="px-5 py-6">
+      <div className="flex items-center justify-between mb-4">
+        <p className="font-corps text-xs text-ardoise">Question {index + 1} / {questions.length}</p>
+        <div className="h-1.5 flex-1 mx-3 bg-encre-100 rounded-full overflow-hidden">
+          <div className="h-full bg-or transition-all" style={{ width: `${(index / questions.length) * 100}%` }} />
+        </div>
+      </div>
+
+      <div className="bg-white border border-encre-100 rounded-2xl p-5">
+        <p className="font-display font-medium text-lg text-encre mb-4">{q.enonce}</p>
+
+        <div className="space-y-2">
+          {q.choix && Object.entries(q.choix).map(([lettre, texte]) => {
+            const estSelectionnee = reponseChoisie === lettre;
+            const estCorrecte = resultat && lettre === resultat.reponse_correcte;
+            const estMauvaiseSelection = resultat && estSelectionnee && !resultat.est_correcte;
+
+            let style = 'border-encre-100 hover:border-or';
+            if (resultat) {
+              if (estCorrecte) style = 'border-succes bg-succes/10';
+              else if (estMauvaiseSelection) style = 'border-erreur bg-erreur/10';
+              else style = 'border-encre-100 opacity-60';
+            } else if (estSelectionnee) {
+              style = 'border-or bg-or-100';
+            }
+
+            return (
+              <button
+                key={lettre} disabled={!!resultat}
+                onClick={() => setReponseChoisie(lettre)}
+                className={`w-full text-left border rounded-xl px-4 py-3 font-corps transition ${style}`}
+              >
+                <span className="font-donnee font-semibold mr-2">{lettre}.</span>{texte}
+              </button>
+            );
+          })}
+        </div>
+
+        {resultat && (
+          <div className={`mt-4 rounded-xl px-4 py-3 ${resultat.est_correcte ? 'bg-succes/10' : 'bg-erreur/10'}`}>
+            <div className="flex items-center justify-between">
+              <p className={`font-corps font-semibold ${resultat.est_correcte ? 'text-succes' : 'text-erreur'}`}>
+                {resultat.est_correcte ? 'Bonne réponse !' : 'Pas tout à fait'}
+              </p>
+              {resultat.est_correcte && (
+                <span className="font-donnee font-semibold text-or text-sm animate-bounce">+10 XP</span>
+              )}
+            </div>
+            {resultat.explication && (
+              <p className="font-corps text-sm text-encre-600 mt-1">{resultat.explication}</p>
+            )}
+          </div>
+        )}
+
+        {!resultat ? (
+          <button
+            onClick={valider} disabled={!reponseChoisie || enCours}
+            className="w-full mt-5 bg-encre text-papier font-corps font-semibold rounded-lg py-2.5 disabled:opacity-40"
+          >
+            Valider
+          </button>
+        ) : (
+          <button
+            onClick={suivante}
+            className="w-full mt-5 bg-or text-encre font-corps font-semibold rounded-lg py-2.5"
+          >
+            Question suivante →
+          </button>
+        )}
+      </div>
+      <RevelationBadge badges={nouveauxBadges} onTermine={() => setNouveauxBadges([])} />
+    </div>
+  );
+}
