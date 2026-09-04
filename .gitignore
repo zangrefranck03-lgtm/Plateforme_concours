@@ -10,6 +10,9 @@ node_modules/
 dist/
 dist-ssr/
 
+# Ancienne copie locale, conservée hors de la version GitHub
+/Concours/
+
 # Logs
 *.log
 npm-debug.log*

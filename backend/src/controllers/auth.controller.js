@@ -10,8 +10,13 @@ const NB_TOURS_HACHAGE = 10;
 async function inscription(req, res) {
   try {
     const { nom_complet, email, mot_de_passe, telephone } = req.body;
-    if (!nom_complet || !email || !mot_de_passe) {
+    if (typeof nom_complet !== 'string' || typeof email !== 'string' || typeof mot_de_passe !== 'string' ||
+        !nom_complet.trim() || !email.trim() || !mot_de_passe) {
       return res.status(400).json({ erreur: 'Champs obligatoires : nom_complet, email, mot_de_passe' });
+    }
+    const emailNormalise = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNormalise)) {
+      return res.status(400).json({ erreur: 'Adresse email invalide' });
     }
     if (mot_de_passe.length < 8) {
       return res.status(400).json({ erreur: 'Le mot de passe doit contenir au moins 8 caractères' });
@@ -20,7 +25,7 @@ async function inscription(req, res) {
       return res.status(400).json({ erreur: 'Le mot de passe doit contenir au moins une lettre et un chiffre' });
     }
 
-    const existe = await pool.query('SELECT id FROM utilisateurs WHERE email = $1', [email.toLowerCase()]);
+    const existe = await pool.query('SELECT id FROM utilisateurs WHERE email = $1', [emailNormalise]);
     if (existe.rows.length > 0) {
       return res.status(409).json({ erreur: 'Un compte existe déjà avec cet email' });
     }
@@ -30,7 +35,7 @@ async function inscription(req, res) {
       `INSERT INTO utilisateurs (nom_complet, email, mot_de_passe_hash, telephone, role)
        VALUES ($1, $2, $3, $4, 'candidat')
        RETURNING id, nom_complet, email, role, date_creation`,
-      [nom_complet, email.toLowerCase(), hash, telephone || null]
+      [nom_complet.trim(), emailNormalise, hash, telephone || null]
     );
 
     const utilisateur = result.rows[0];
@@ -46,13 +51,13 @@ async function inscription(req, res) {
 async function connexion(req, res) {
   try {
     const { email, mot_de_passe } = req.body;
-    if (!email || !mot_de_passe) {
+    if (typeof email !== 'string' || typeof mot_de_passe !== 'string' || !email.trim() || !mot_de_passe) {
       return res.status(400).json({ erreur: 'Champs obligatoires : email, mot_de_passe' });
     }
 
     const result = await pool.query(
       'SELECT id, nom_complet, email, mot_de_passe_hash, role, actif FROM utilisateurs WHERE email = $1',
-      [email.toLowerCase()]
+      [email.trim().toLowerCase()]
     );
     if (result.rows.length === 0) {
       return res.status(401).json({ erreur: 'Email ou mot de passe incorrect' });

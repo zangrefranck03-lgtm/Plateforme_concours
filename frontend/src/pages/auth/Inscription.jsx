@@ -8,12 +8,21 @@ export default function Inscription() {
   const [nom, setNom] = useState('');
   const [email, setEmail] = useState('');
   const [motDePasse, setMotDePasse] = useState('');
+  const [confirmation, setConfirmation] = useState('');
   const [erreur, setErreur] = useState('');
   const [enCours, setEnCours] = useState(false);
 
   async function soumettre(e) {
     e.preventDefault();
     setErreur('');
+    if (!/[a-zA-Z]/.test(motDePasse) || !/[0-9]/.test(motDePasse)) {
+      setErreur('Le mot de passe doit contenir au moins une lettre et un chiffre');
+      return;
+    }
+    if (motDePasse !== confirmation) {
+      setErreur('Les mots de passe ne correspondent pas');
+      return;
+    }
     setEnCours(true);
     try {
       await inscription(nom, email, motDePasse);
@@ -61,7 +70,15 @@ export default function Inscription() {
             <input
               type="password" required minLength={8} value={motDePasse} onChange={(e) => setMotDePasse(e.target.value)}
               className="mt-1 w-full rounded-lg border border-encre-100 px-3 py-2 font-corps focus:outline-none focus:ring-2 focus:ring-or"
-              placeholder="8 caractères minimum"
+              placeholder="8 caractères, lettre et chiffre"
+            />
+          </label>
+          <label className="block mb-6">
+            <span className="font-corps text-sm text-encre-600 font-medium">Confirmer le mot de passe</span>
+            <input
+              type="password" required minLength={8} value={confirmation} onChange={(e) => setConfirmation(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-encre-100 px-3 py-2 font-corps focus:outline-none focus:ring-2 focus:ring-or"
+              placeholder="Retape ton mot de passe"
             />
           </label>
           <button

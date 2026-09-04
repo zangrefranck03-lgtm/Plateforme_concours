@@ -20,7 +20,8 @@ export default function Questions() {
   }, []);
 
   useEffect(() => {
-    rafraichir();
+    const q = filtreStatut ? `?statut=${filtreStatut}` : '';
+    api.get(`/questions${q}`).then((r) => setListe(r.donnees));
   }, [filtreStatut]);
 
   function rafraichir() {

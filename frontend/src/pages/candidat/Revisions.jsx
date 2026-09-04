@@ -9,21 +9,35 @@ export default function Revisions() {
   const [resultat, setResultat] = useState(null); // { est_correcte, reponse_correcte, explication }
   const [enCours, setEnCours] = useState(false);
   const [nouveauxBadges, setNouveauxBadges] = useState([]);
+  const [erreur, setErreur] = useState('');
+
+  async function chargerQuestions() {
+    setErreur('');
+    setQuestions(null);
+    try {
+      setQuestions(await api.get('/revisions/aujourdhui?limite=20'));
+    } catch (err) {
+      setErreur(err.message || 'Impossible de charger tes révisions');
+    }
+  }
 
   useEffect(() => {
-    api.get('/revisions/aujourdhui?limite=20').then(setQuestions);
+    chargerQuestions();
   }, []);
 
   async function valider() {
     if (!reponseChoisie) return;
     setEnCours(true);
     try {
+      setErreur('');
       const r = await api.post('/revisions/repondre', {
         question_id: questions[index].id,
         reponse_donnee: reponseChoisie,
       });
       setResultat(r);
       if (r.nouveaux_badges?.length > 0) setNouveauxBadges(r.nouveaux_badges);
+    } catch (err) {
+      setErreur(err.message || 'Impossible d’enregistrer ta réponse');
     } finally {
       setEnCours(false);
     }
@@ -36,7 +50,20 @@ export default function Revisions() {
   }
 
   if (questions === null) {
-    return <p className="p-6 font-corps text-ardoise">Chargement de tes révisions...</p>;
+    return (
+      <div className="p-6">
+        {erreur ? (
+          <div className="text-center mt-12">
+            <p className="font-corps text-erreur">{erreur}</p>
+            <button onClick={chargerQuestions} className="mt-4 bg-encre text-papier font-corps font-semibold rounded-lg px-4 py-2">
+              Réessayer
+            </button>
+          </div>
+        ) : (
+          <p className="font-corps text-ardoise">Chargement de tes révisions...</p>
+        )}
+      </div>
+    );
   }
 
   if (questions.length === 0) {
@@ -69,6 +96,9 @@ export default function Revisions() {
       </div>
 
       <div className="bg-white border border-encre-100 rounded-2xl p-5">
+        {erreur && (
+          <p className="mb-4 rounded-lg bg-erreur/10 px-3 py-2 font-corps text-sm text-erreur">{erreur}</p>
+        )}
         <p className="font-display font-medium text-lg text-encre mb-4">{q.enonce}</p>
 
         <div className="space-y-2">

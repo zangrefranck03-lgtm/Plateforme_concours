@@ -97,7 +97,8 @@ export default function ExamenEnCours() {
   function basculerSignalement() {
     setSignalees((s) => {
       const copie = new Set(s);
-      copie.has(index) ? copie.delete(index) : copie.add(index);
+      if (copie.has(index)) copie.delete(index);
+      else copie.add(index);
       return copie;
     });
   }
