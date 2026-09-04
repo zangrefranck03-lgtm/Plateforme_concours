@@ -1,0 +1,6 @@
+{
+  "appId": "bf.succesconcours.app",
+  "appName": "Succes Concours",
+  "webDir": "dist",
+  "bundledWebRuntime": false
+}

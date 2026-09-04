@@ -1,4 +1,14 @@
 const pool = require('../config/db');
+const crypto = require('node:crypto');
+
+function signatureValide(payload, signature) {
+  const secret = process.env.PAYMENT_WEBHOOK_SECRET;
+  if (!secret || !signature) return false;
+  const attendu = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+  const fourni = Buffer.from(signature, 'utf8');
+  const calcule = Buffer.from(attendu, 'utf8');
+  return fourni.length === calcule.length && crypto.timingSafeEqual(fourni, calcule);
+}
 
 // -----------------------------------------------------------------------
 // IMPORTANT : aucun fournisseur Mobile Money (Orange/Moov/MTN) n'est
@@ -122,4 +132,68 @@ async function listerPaiements(req, res) {
   }
 }
 
-module.exports = { creerPaiement, confirmerPaiement, listerPaiements };
+async function traiterWebhook(req, res) {
+  if (!Buffer.isBuffer(req.body) || !signatureValide(req.body, req.get('x-payment-signature'))) {
+    return res.status(401).json({ erreur: 'Signature de paiement invalide' });
+  }
+
+  let evenement;
+  try {
+    evenement = JSON.parse(req.body.toString('utf8'));
+  } catch (error) {
+    return res.status(400).json({ erreur: 'Payload de paiement invalide' });
+  }
+
+  const { paiement_id, statut, montant, reference_transaction } = evenement;
+  if (!paiement_id || !['reussi', 'echoue'].includes(statut)) {
+    return res.status(400).json({ erreur: 'Evenement de paiement incomplet' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const paiement = await client.query(
+      `SELECT p.*, a.formule FROM paiements p
+       JOIN abonnements a ON a.id = p.abonnement_id
+       WHERE p.id = $1 FOR UPDATE`,
+      [paiement_id]
+    );
+    if (paiement.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ erreur: 'Paiement introuvable' });
+    }
+    const actuel = paiement.rows[0];
+    if (actuel.statut !== 'en_attente') {
+      await client.query('COMMIT');
+      return res.json({ message: 'Evenement deja traite' });
+    }
+    if (statut === 'reussi' && Number(montant) !== Number(actuel.montant)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ erreur: 'Montant de paiement incoherent' });
+    }
+
+    await client.query(
+      `UPDATE paiements SET statut = $1, reference_transaction = $2 WHERE id = $3`,
+      [statut, reference_transaction || null, paiement_id]
+    );
+    if (statut === 'reussi') {
+      const dureeJours = { mensuel: 30, trimestriel: 90, annuel: 365 }[actuel.formule];
+      await client.query(
+        `UPDATE abonnements SET statut = 'actif', date_debut = CURRENT_DATE,
+                date_fin = CURRENT_DATE + $1 * INTERVAL '1 day'
+         WHERE id = $2`,
+        [dureeJours, actuel.abonnement_id]
+      );
+    }
+    await client.query('COMMIT');
+    return res.json({ message: 'Evenement de paiement traite' });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Erreur webhook paiement :', error);
+    return res.status(500).json({ erreur: 'Erreur serveur' });
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = { creerPaiement, confirmerPaiement, listerPaiements, traiterWebhook };

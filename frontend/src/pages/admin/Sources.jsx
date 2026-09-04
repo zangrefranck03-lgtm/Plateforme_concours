@@ -5,6 +5,7 @@ export default function Sources() {
   const [matieres, setMatieres] = useState([]);
   const [liste, setListe] = useState(null);
   const [form, setForm] = useState({ type: 'bibliotheque_fondateur', nom_fichier: '', matiere_id: '' });
+  const [fichier, setFichier] = useState(null);
   const [creation, setCreation] = useState(false);
 
   function rafraichir() {
@@ -19,8 +20,14 @@ export default function Sources() {
     e.preventDefault();
     setCreation(true);
     try {
-      await api.post('/sources', { ...form, matiere_id: form.matiere_id ? Number(form.matiere_id) : undefined });
+      const donnees = new FormData();
+      donnees.append('type', form.type);
+      if (form.matiere_id) donnees.append('matiere_id', form.matiere_id);
+      if (fichier) donnees.append('fichier', fichier);
+      else donnees.append('nom_fichier', form.nom_fichier);
+      await api.post('/sources/upload', donnees);
       setForm({ type: 'bibliotheque_fondateur', nom_fichier: '', matiere_id: '' });
+      setFichier(null);
       rafraichir();
     } finally {
       setCreation(false);
@@ -41,7 +48,9 @@ export default function Sources() {
       </p>
 
       <form onSubmit={creer} className="bg-white border border-encre-100 rounded-2xl p-5 mb-6 max-w-2xl space-y-3">
-        <input placeholder="Nom du fichier (ex: Sujet_204.pdf)" required value={form.nom_fichier}
+        <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" onChange={(e) => setFichier(e.target.files?.[0] || null)}
+          className="w-full border border-encre-100 rounded-lg px-3 py-2 font-corps text-sm" />
+        <input placeholder="Nom du fichier si aucun fichier n'est joint" required={!fichier} value={form.nom_fichier}
           onChange={(e) => setForm((f) => ({ ...f, nom_fichier: e.target.value }))}
           className="w-full border border-encre-100 rounded-lg px-3 py-2 font-corps text-sm" />
         <div className="grid grid-cols-2 gap-3">

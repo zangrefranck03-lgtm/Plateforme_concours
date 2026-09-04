@@ -1,4 +1,5 @@
 const pool = require('../config/db');
+const fs = require('node:fs/promises');
 
 // GET /api/sources?statut_traitement=&matiere_id=
 async function listerSources(req, res) {
@@ -37,18 +38,23 @@ async function listerSources(req, res) {
 // implémentés ici — ils nécessitent un espace de stockage de fichiers et
 // les clés API des fournisseurs IA, qui restent à mettre en place.
 async function creerSource(req, res) {
+  let fichierSauvegarde = null;
   try {
     const { type, nom_fichier, chemin_stockage, matiere_id, sous_theme_cible_id } = req.body;
-    if (!type || !nom_fichier) {
+    fichierSauvegarde = req.file?.path || null;
+    const nomFichier = req.file?.originalname || nom_fichier;
+    if (!type || !nomFichier) {
+      if (fichierSauvegarde) await fs.unlink(fichierSauvegarde).catch(() => {});
       return res.status(400).json({ erreur: 'Champs obligatoires : type, nom_fichier' });
     }
     const result = await pool.query(
       `INSERT INTO sources (type, nom_fichier, chemin_stockage, fondateur_id, matiere_id, sous_theme_cible_id)
        VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [type, nom_fichier, chemin_stockage || null, req.user.id, matiere_id || null, sous_theme_cible_id || null]
+      [type, nomFichier, fichierSauvegarde || chemin_stockage || null, req.user.id, matiere_id || null, sous_theme_cible_id || null]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
+    if (fichierSauvegarde) await fs.unlink(fichierSauvegarde).catch(() => {});
     console.error('Erreur lors de la création de la source :', err);
     res.status(500).json({ erreur: 'Erreur serveur' });
   }

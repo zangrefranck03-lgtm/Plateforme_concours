@@ -6,7 +6,8 @@ function recupererToken() {
 
 async function requete(chemin, options = {}) {
   const token = recupererToken();
-  const entetes = { 'Content-Type': 'application/json', ...options.headers };
+  const estFormulaire = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  const entetes = { ...(estFormulaire ? {} : { 'Content-Type': 'application/json' }), ...options.headers };
   if (token) entetes.Authorization = `Bearer ${token}`;
 
   const reponse = await fetch(`${BASE_URL}${chemin}`, { ...options, headers: entetes });
@@ -24,7 +25,10 @@ async function requete(chemin, options = {}) {
 
 export const api = {
   get: (chemin) => requete(chemin),
-  post: (chemin, donnees) => requete(chemin, { method: 'POST', body: JSON.stringify(donnees) }),
+  post: (chemin, donnees) => requete(chemin, {
+    method: 'POST',
+    body: donnees instanceof FormData ? donnees : JSON.stringify(donnees)
+  }),
   put: (chemin, donnees) => requete(chemin, { method: 'PUT', body: JSON.stringify(donnees) }),
   patch: (chemin, donnees) => requete(chemin, { method: 'PATCH', body: JSON.stringify(donnees) }),
   delete: (chemin) => requete(chemin, { method: 'DELETE' }),
