@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: succes-concours-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: node src/server.js
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRATION
+        value: 30d
+      - key: CORS_ORIGIN
+        value: https://succes-concours.vercel.app
+      - key: PAYMENT_WEBHOOK_SECRET
+        sync: false

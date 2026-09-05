@@ -22,7 +22,9 @@ export default function Revisions() {
   }
 
   useEffect(() => {
-    chargerQuestions();
+    api.get('/revisions/aujourdhui?limite=20')
+      .then(setQuestions)
+      .catch((err) => setErreur(err.message || 'Impossible de charger tes révisions'));
   }, []);
 
   async function valider() {

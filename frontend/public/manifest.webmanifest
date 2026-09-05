@@ -1,0 +1,19 @@
+{
+  "name": "Succes Concours",
+  "short_name": "Concours",
+  "description": "Plateforme de preparation aux concours BEPC, BAC et Licence.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FAF6EF",
+  "theme_color": "#14213D",
+  "icons": [
+    {
+      "src": "/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

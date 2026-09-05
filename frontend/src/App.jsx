@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { useAuth } from './context/AuthContext';
+import { useAuth } from './context/useAuth';
 import RouteProtegee from './components/RouteProtegee';
+import RouteAbonnement from './components/RouteAbonnement';
 import LayoutCandidat from './components/LayoutCandidat';
 import LayoutAdmin from './components/LayoutAdmin';
 
@@ -21,6 +22,7 @@ import Questions from './pages/admin/Questions';
 import Matieres from './pages/admin/Matieres';
 import Concours from './pages/admin/Concours';
 import Sources from './pages/admin/Sources';
+import Generation from './pages/admin/Generation';
 import AbonnementsAdmin from './pages/admin/AbonnementsAdmin';
 
 function RedirectionAccueil() {
@@ -38,11 +40,11 @@ export default function App() {
 
       <Route path="/" element={<RouteProtegee roleRequis="candidat"><LayoutCandidat /></RouteProtegee>}>
         <Route index element={<DashboardCandidat />} />
-        <Route path="revisions" element={<Revisions />} />
-        <Route path="examens" element={<Examens />} />
-        <Route path="examens/:id" element={<ExamenEnCours />} />
+        <Route path="revisions" element={<RouteAbonnement><Revisions /></RouteAbonnement>} />
+        <Route path="examens" element={<RouteAbonnement><Examens /></RouteAbonnement>} />
+        <Route path="examens/:id" element={<RouteAbonnement><ExamenEnCours /></RouteAbonnement>} />
         <Route path="abonnement" element={<Abonnement />} />
-        <Route path="progression" element={<Progression />} />
+        <Route path="progression" element={<RouteAbonnement><Progression /></RouteAbonnement>} />
         <Route path="profil" element={<Profil />} />
       </Route>
 
@@ -53,6 +55,7 @@ export default function App() {
         <Route path="matieres" element={<Matieres />} />
         <Route path="concours" element={<Concours />} />
         <Route path="sources" element={<Sources />} />
+        <Route path="generation" element={<Generation />} />
         <Route path="abonnements" element={<AbonnementsAdmin />} />
       </Route>
 

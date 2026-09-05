@@ -1,9 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
+const crypto = require('node:crypto');
 
 process.env.JWT_SECRET = 'test-secret';
 process.env.CORS_ORIGIN = 'http://localhost:5173';
+process.env.PAYMENT_WEBHOOK_SECRET = 'payment-test-secret';
 
 const { app } = require('../src/server');
 const { genererToken } = require('../src/utils/jwt');
@@ -28,7 +30,7 @@ function request(path, options = {}) {
         server.close();
         reject(error);
       });
-      req.end();
+      req.end(options.body);
     });
   });
 }
@@ -54,5 +56,23 @@ test('valide les champs d’inscription avant la base de donnees', async () => {
   assert.equal(await request('/api/auth/inscription', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' }
+  }), 400);
+});
+
+test('verifie le webhook paiement sur le corps brut signe', async () => {
+  const body = Buffer.from(JSON.stringify({ statut: 'reussi' }));
+  const signature = crypto
+    .createHmac('sha256', process.env.PAYMENT_WEBHOOK_SECRET)
+    .update(body)
+    .digest('hex');
+
+  assert.equal(await request('/api/paiements/webhook', {
+    method: 'POST',
+    body,
+    headers: {
+      'Content-Type': 'application/json',
+      'Content-Length': body.length,
+      'x-payment-signature': signature
+    }
   }), 400);
 });

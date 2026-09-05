@@ -32,6 +32,11 @@ app.use(cors({
     return callback(error);
   }
 }));
+
+// Le webhook doit recevoir le corps brut pour vérifier la signature HMAC.
+// Il est donc déclaré avant les parseurs JSON/urlencoded globaux.
+app.post('/api/paiements/webhook', express.raw({ type: 'application/json', limit: '100kb' }), traiterWebhook);
+
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use('/api', limiteurGlobal);
@@ -46,8 +51,6 @@ app.get('/api/health', async (req, res) => {
   }
 });
 app.use('/api', apiRoutes);
-app.post('/api/paiements/webhook', express.raw({ type: 'application/json', limit: '100kb' }), traiterWebhook);
-app.use(express.json({ limit: '1mb' }));
 
 app.use((err, req, res, next) => {
   console.error(err.stack || err);

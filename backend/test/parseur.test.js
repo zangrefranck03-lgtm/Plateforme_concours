@@ -1,0 +1,66 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { parserQuestions } = require('../src/services/parseur.service');
+
+test('parse un tableau JSON de QCM', () => {
+  const json = JSON.stringify([
+    { enonce: 'Q1', choix: { A: 'a', B: 'b' }, reponse_correcte: 'A', explication: 'ex' },
+    { enonce: 'Q2', reponse_correcte: 'Vrai', difficulte: 'difficile' },
+  ]);
+  const questions = parserQuestions(json);
+
+  assert.equal(questions.length, 2);
+  assert.equal(questions[0].type_reponse, 'unique');
+  assert.deepEqual(questions[0].choix, { A: 'a', B: 'b' });
+  assert.equal(questions[0].explication, 'ex');
+  assert.equal(questions[1].difficulte, 'difficile');
+});
+
+test('parse un objet JSON contenant une clé questions', () => {
+  const json = JSON.stringify({ questions: [{ enonce: 'Q', reponse_correcte: 'A' }] });
+  assert.equal(parserQuestions(json).length, 1);
+});
+
+test('parse un bloc texte question/réponse', () => {
+  const texte = [
+    'Q: Quelle est la capitale ?',
+    'A: Ouaga',
+    'B: Bobo',
+    'R: A',
+    'E: Ouaga est la capitale.',
+    '',
+    'Q: 2+2 ?',
+    'R: 4',
+  ].join('\n');
+
+  const questions = parserQuestions(texte);
+  assert.equal(questions.length, 2);
+  assert.equal(questions[0].reponse_correcte, 'A');
+  assert.equal(questions[0].explication, 'Ouaga est la capitale.');
+  assert.equal(questions[1].reponse_correcte, '4');
+});
+
+test('parse un CSV avec en-tête', () => {
+  const csv = 'enonce;A;B;reponse;explication\nCapitale ?;Ouaga;Bobo;A;Ouaga est la capitale\n';
+  const questions = parserQuestions(csv);
+
+  assert.equal(questions.length, 1);
+  assert.equal(questions[0].choix.A, 'Ouaga');
+  assert.equal(questions[0].reponse_correcte, 'A');
+});
+
+test('détecte une réponse multiple via lettres séparées par des virgules', () => {
+  const json = JSON.stringify([{ enonce: 'Q', reponse_correcte: 'A,C' }]);
+  assert.equal(parserQuestions(json)[0].type_reponse, 'multiple');
+});
+
+test('ne traite pas une phrase à virgules comme une réponse multiple', () => {
+  const json = JSON.stringify([{ enonce: 'Q', reponse_correcte: 'La paix, la guerre' }]);
+  const q = parserQuestions(json)[0];
+  assert.equal(q.type_reponse, 'unique');
+  assert.equal(q.reponse_correcte, 'La paix, la guerre');
+});
+
+test('un texte vide ne produit aucune question', () => {
+  assert.deepEqual(parserQuestions('   '), []);
+});

@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const pool = require('../config/db');
 const { genererToken } = require('../utils/jwt');
+const { normaliserTelephoneBurkina } = require('../utils/burkina');
 
 const NB_TOURS_HACHAGE = 10;
 
@@ -15,8 +16,12 @@ async function inscription(req, res) {
       return res.status(400).json({ erreur: 'Champs obligatoires : nom_complet, email, mot_de_passe' });
     }
     const emailNormalise = email.trim().toLowerCase();
+    const telephoneNormalise = telephone ? normaliserTelephoneBurkina(telephone) : null;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNormalise)) {
       return res.status(400).json({ erreur: 'Adresse email invalide' });
+    }
+    if (telephone && !telephoneNormalise) {
+      return res.status(400).json({ erreur: 'Numéro de téléphone burkinabè invalide. Format attendu : +226XXXXXXXX' });
     }
     if (mot_de_passe.length < 8) {
       return res.status(400).json({ erreur: 'Le mot de passe doit contenir au moins 8 caractères' });
@@ -35,7 +40,7 @@ async function inscription(req, res) {
       `INSERT INTO utilisateurs (nom_complet, email, mot_de_passe_hash, telephone, role)
        VALUES ($1, $2, $3, $4, 'candidat')
        RETURNING id, nom_complet, email, role, date_creation`,
-      [nom_complet.trim(), emailNormalise, hash, telephone || null]
+      [nom_complet.trim(), emailNormalise, hash, telephoneNormalise]
     );
 
     const utilisateur = result.rows[0];

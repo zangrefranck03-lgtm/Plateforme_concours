@@ -16,6 +16,8 @@ const revisionsRoutes = require('./revisions.routes');
 const gamificationRoutes = require('./gamification.routes');
 const badgesRoutes = require('./badges.routes');
 const objectifRoutes = require('./objectif.routes');
+const generationRoutes = require('./generation.routes');
+const adminRoutes = require('./admin.routes');
 
 // Toutes les ressources du backend V1 sont montées ici.
 router.use('/niveaux', niveauxRoutes);
@@ -33,5 +35,7 @@ router.use('/revisions', revisionsRoutes);
 router.use('/gamification', gamificationRoutes);
 router.use('/badges', badgesRoutes);
 router.use('/objectif', objectifRoutes);
+router.use('/generation', generationRoutes);
+router.use('/admin', adminRoutes);
 
 module.exports = router;

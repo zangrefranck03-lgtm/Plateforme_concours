@@ -1,16 +1,14 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { api } from '../api/client';
-
-const AuthContext = createContext(null);
+import { AuthContext } from './authContextObject';
 
 export function AuthProvider({ children }) {
   const [utilisateur, setUtilisateur] = useState(null);
-  const [chargement, setChargement] = useState(true);
+  const [chargement, setChargement] = useState(() => Boolean(localStorage.getItem('token')));
 
   useEffect(() => {
     const token = localStorage.getItem('token');
     if (!token) {
-      setChargement(false);
       return;
     }
     api.get('/auth/moi')
@@ -43,8 +41,4 @@ export function AuthProvider({ children }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  return useContext(AuthContext);
 }

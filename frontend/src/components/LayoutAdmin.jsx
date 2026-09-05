@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 
 const LIENS = [
   { chemin: '/admin', libelle: 'Tableau de bord', icone: '▦' },
@@ -8,6 +8,7 @@ const LIENS = [
   { chemin: '/admin/matieres', libelle: 'Matières', icone: '📚' },
   { chemin: '/admin/concours', libelle: 'Concours', icone: '★' },
   { chemin: '/admin/sources', libelle: 'Sources', icone: '⌘' },
+  { chemin: '/admin/generation', libelle: 'Génération IA', icone: '✦' },
   { chemin: '/admin/abonnements', libelle: 'Abonnements & paiements', icone: '$' },
 ];
 

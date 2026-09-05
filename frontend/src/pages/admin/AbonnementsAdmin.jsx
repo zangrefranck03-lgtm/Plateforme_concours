@@ -35,7 +35,10 @@ export default function AbonnementsAdmin() {
             <div key={p.id} className="bg-white border border-encre-100 rounded-xl px-4 py-3 flex items-center justify-between">
               <div>
                 <p className="font-corps font-medium text-encre text-sm">{p.nom_complet} — {p.email}</p>
-                <p className="font-corps text-xs text-ardoise">{p.montant} FCFA · {p.moyen_paiement} · {p.statut}</p>
+                <p className="font-corps text-xs text-ardoise">
+                  {p.montant} FCFA · {p.moyen_paiement} · {p.statut}
+                  {p.telephone_paiement ? ` · ${p.telephone_paiement}` : ''}
+                </p>
               </div>
               {p.statut === 'en_attente' && (
                 <button

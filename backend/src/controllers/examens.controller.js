@@ -88,6 +88,12 @@ async function verifierProprietaire(examenId, utilisateurId) {
   return { existe: true, examen: result.rows[0], estProprietaire: result.rows[0].utilisateur_id === utilisateurId };
 }
 
+async function verifierProprietaireVerrouille(client, examenId, utilisateurId) {
+  const result = await client.query('SELECT * FROM examens_blancs WHERE id = $1 FOR UPDATE', [examenId]);
+  if (result.rows.length === 0) return { existe: false };
+  return { existe: true, examen: result.rows[0], estProprietaire: result.rows[0].utilisateur_id === utilisateurId };
+}
+
 // POST /api/examens/:id/reponses  { question_id, reponse_donnee, temps_reponse_secondes }
 async function repondre(req, res) {
   try {
@@ -135,14 +141,21 @@ async function terminerExamen(req, res) {
   const client = await pool.connect();
   try {
     const { id } = req.params;
-    const check = await verifierProprietaire(id, req.user.id);
-    if (!check.existe) return res.status(404).json({ erreur: 'Examen introuvable' });
-    if (!check.estProprietaire) return res.status(403).json({ erreur: 'Cet examen ne vous appartient pas' });
+    await client.query('BEGIN');
+
+    const check = await verifierProprietaireVerrouille(client, id, req.user.id);
+    if (!check.existe) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ erreur: 'Examen introuvable' });
+    }
+    if (!check.estProprietaire) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ erreur: 'Cet examen ne vous appartient pas' });
+    }
     if (check.examen.statut !== 'en_cours') {
+      await client.query('ROLLBACK');
       return res.status(409).json({ erreur: 'Cet examen est déjà terminé' });
     }
-
-    await client.query('BEGIN');
 
     const reponses = await client.query(
       'SELECT question_id, reponse_utilisateur, est_correcte, temps_reponse_secondes FROM examen_questions WHERE examen_id = $1',

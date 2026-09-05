@@ -1,5 +1,7 @@
 const pool = require('../config/db');
 const crypto = require('node:crypto');
+const { normaliserTelephoneBurkina, validerMoyenPaiement } = require('../utils/burkina');
+const { initierPaiement } = require('../services/mobile-money.service');
 
 function signatureValide(payload, signature) {
   const secret = process.env.PAYMENT_WEBHOOK_SECRET;
@@ -11,24 +13,29 @@ function signatureValide(payload, signature) {
 }
 
 // -----------------------------------------------------------------------
-// IMPORTANT : aucun fournisseur Mobile Money (Orange/Moov/MTN) n'est
-// branché ici — vous n'avez pas encore d'identifiants API sandbox.
-// Ces routes gèrent uniquement l'ENREGISTREMENT d'une tentative de
-// paiement et sa CONFIRMATION manuelle (par un admin, en attendant un
-// vrai webhook). Quand vous aurez les identifiants d'un opérateur, il
-// faudra :
-//   1. Appeler leur API de paiement dans creerPaiement (au lieu de juste
-//      insérer un statut 'en_attente')
-//   2. Remplacer confirmerPaiement par un webhook public qui reçoit la
-//      confirmation de l'opérateur et vérifie sa signature
+// Paiement Mobile Money : l'appel à l'opérateur passe par
+// services/mobile-money.service.js (pluggable). Tant qu'aucun opérateur
+// n'est configuré, le paiement est simplement enregistré 'en_attente' et
+// confirmé manuellement par un admin. Le webhook public
+// (POST /api/paiements/webhook) est déjà en place pour la confirmation
+// opérateur signée.
 // -----------------------------------------------------------------------
 
-// POST /api/paiements  { abonnement_id, moyen_paiement }
+// POST /api/paiements  { abonnement_id, moyen_paiement, telephone_paiement? }
 async function creerPaiement(req, res) {
   try {
-    const { abonnement_id, moyen_paiement } = req.body;
+    const { abonnement_id, moyen_paiement, telephone_paiement } = req.body;
     if (!abonnement_id || !moyen_paiement) {
       return res.status(400).json({ erreur: 'Champs obligatoires : abonnement_id, moyen_paiement' });
+    }
+    if (!validerMoyenPaiement(moyen_paiement)) {
+      return res.status(400).json({ erreur: 'Moyen de paiement non pris en charge au Burkina Faso' });
+    }
+
+    const paiementMobile = moyen_paiement !== 'carte_bancaire';
+    const telephoneNormalise = paiementMobile ? normaliserTelephoneBurkina(telephone_paiement) : null;
+    if (paiementMobile && !telephoneNormalise) {
+      return res.status(400).json({ erreur: 'Numéro Mobile Money burkinabè requis. Format attendu : +226XXXXXXXX' });
     }
 
     // Vérifie que l'abonnement appartient bien au candidat connecté
@@ -43,14 +50,26 @@ async function creerPaiement(req, res) {
       return res.status(403).json({ erreur: 'Cet abonnement ne vous appartient pas' });
     }
 
+    // Tente l'opérateur si configuré ; sinon confirmation manuelle.
+    const resultatOperateur = paiementMobile
+      ? await initierPaiement({
+          moyen: moyen_paiement,
+          telephone: telephoneNormalise,
+          montant: abo.rows[0].montant,
+          reference: `SC-${Date.now()}`,
+        })
+      : null;
+
     const result = await pool.query(
-      `INSERT INTO paiements (abonnement_id, montant, moyen_paiement, statut)
-       VALUES ($1, $2, $3, 'en_attente') RETURNING *`,
-      [abonnement_id, abo.rows[0].montant, moyen_paiement]
+      `INSERT INTO paiements (abonnement_id, montant, moyen_paiement, telephone_paiement, reference_transaction, statut)
+       VALUES ($1, $2, $3, $4, $5, 'en_attente') RETURNING *`,
+      [abonnement_id, abo.rows[0].montant, moyen_paiement, telephoneNormalise, resultatOperateur?.reference_transaction || null]
     );
     res.status(201).json({
       paiement: result.rows[0],
-      note: 'Paiement enregistré en attente. Aucune passerelle Mobile Money n\'est encore branchée — confirmation manuelle nécessaire pour le moment.',
+      note: resultatOperateur
+        ? "Paiement transmis à l'opérateur Mobile Money — en attente de confirmation."
+        : "Paiement enregistré en attente. Aucune passerelle Mobile Money n'est encore branchée — confirmation manuelle nécessaire pour le moment.",
     });
   } catch (err) {
     console.error('Erreur lors de la création du paiement :', err);
@@ -114,7 +133,7 @@ async function listerPaiements(req, res) {
     const { statut } = req.query;
     const params = [];
     let sql = `
-      SELECT p.*, u.nom_complet, u.email
+      SELECT p.*, u.nom_complet, u.email, u.telephone
       FROM paiements p
       JOIN abonnements a ON a.id = p.abonnement_id
       JOIN utilisateurs u ON u.id = a.utilisateur_id

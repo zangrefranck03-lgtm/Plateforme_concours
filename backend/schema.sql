@@ -27,7 +27,7 @@ CREATE TYPE formule_abonnement AS ENUM ('mensuel', 'trimestriel', 'annuel');
 
 CREATE TYPE statut_abonnement AS ENUM ('actif', 'expire', 'annule');
 
-CREATE TYPE moyen_paiement AS ENUM ('orange_money', 'moov_money', 'mtn_money', 'carte_bancaire');
+CREATE TYPE moyen_paiement AS ENUM ('orange_money', 'moov_money', 'telecel_money', 'coris_money', 'carte_bancaire');
 
 CREATE TYPE statut_paiement AS ENUM ('en_attente', 'reussi', 'echoue', 'rembourse');
 
@@ -240,6 +240,7 @@ CREATE TABLE paiements (
     abonnement_id           UUID NOT NULL REFERENCES abonnements(id) ON DELETE CASCADE,
     montant                 NUMERIC(10,2) NOT NULL,
     moyen_paiement          moyen_paiement NOT NULL,
+    telephone_paiement      VARCHAR(20),
     reference_transaction   VARCHAR(100),
     statut                  statut_paiement NOT NULL DEFAULT 'en_attente',
     date_paiement           TIMESTAMPTZ NOT NULL DEFAULT now()

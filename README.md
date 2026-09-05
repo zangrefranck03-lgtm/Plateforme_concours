@@ -137,9 +137,15 @@ puis ouvrir une *Pull Request* sur GitHub pour que quelqu'un d'autre relise avan
 - `frontend/README.md` — structure des écrans, identité visuelle
 - `backend/migrations/` — historique des évolutions de la base (à exécuter uniquement sur une base **déjà existante** créée avant ces ajouts ; une base neuve via `schema.sql` les contient déjà toutes)
 
-## 🚧 Hors périmètre pour l'instant (volontairement)
+## 🚀 Déploiement
 
-- Intégration Mobile Money réelle (en attente d'identifiants opérateur)
-- Pipeline d'import IA (OCR, classification, génération de questions)
-- Packaging PWA/Capacitor pour l'installation Android
+- **Frontend (PWA)** : Vercel — config prête dans `frontend/vercel.json` (réécriture SPA). Définir `VITE_API_URL` vers l'URL de l'API.
+- **Backend** : Render ou Railway — `backend/render.yaml` (Render) et `backend/Procfile` (Heroku/Railway) sont prêts. Renseigner `DATABASE_URL`, `JWT_SECRET`, `CORS_ORIGIN`, `PAYMENT_WEBHOOK_SECRET`.
+- **Android** : `cd frontend && npx cap add android && npx cap sync && npx cap open android`, puis build/APK. iOS : même base de code via Capacitor, à activer sur macOS/Xcode (phase ultérieure).
+
+## 🚧 En attente d'identifiants externes (interfaces prêtes)
+
+- Appels IA réels (classification/génération) — `IA_PROVIDER` + clé Anthropic
+- OCR des documents scannés — `OCR_PROVIDER` (tesseract ou google)
+- Passerelles Mobile Money (Orange/Moov/Telecel/Coris) — variables `*_API_KEY` / `*_API_SECRET`
 - Réinitialisation de mot de passe
