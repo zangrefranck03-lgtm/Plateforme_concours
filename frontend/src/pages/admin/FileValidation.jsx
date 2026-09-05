@@ -1,16 +1,49 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
 
+const ORIGINES = [
+  { valeur: '', libelle: 'Toutes origines' },
+  { valeur: 'import_ia', libelle: 'Import IA' },
+  { valeur: 'generation_ia', libelle: 'Génération IA' },
+  { valeur: 'manuel', libelle: 'Manuel' },
+];
+
 export default function FileValidation() {
+  const [matieres, setMatieres] = useState([]);
+  const [sousThemes, setSousThemes] = useState([]);
+  const [filtres, setFiltres] = useState({ matiere_id: '', sous_theme_id: '', origine: '' });
   const [questions, setQuestions] = useState(null);
-  const [enEdition, setEnEdition] = useState(null); // id de la question en cours d'édition
+  const [enEdition, setEnEdition] = useState(null);
   const [brouillon, setBrouillon] = useState({});
   const [action, setAction] = useState(null);
 
-  function rafraichir() {
-    api.get('/validation/file').then(setQuestions);
+  function rafraichir(f = filtres) {
+    const params = new URLSearchParams();
+    if (f.matiere_id) params.set('matiere_id', f.matiere_id);
+    if (f.sous_theme_id) params.set('sous_theme_id', f.sous_theme_id);
+    if (f.origine) params.set('origine', f.origine);
+    const qs = params.toString();
+    api.get(`/validation/file${qs ? `?${qs}` : ''}`).then(setQuestions);
   }
-  useEffect(rafraichir, []);
+
+  useEffect(() => {
+    api.get('/matieres').then(setMatieres);
+    rafraichir();
+  }, []);
+
+  function changerFiltre(champ, valeur) {
+    const suivant = { ...filtres, [champ]: valeur };
+    if (champ === 'matiere_id') {
+      suivant.sous_theme_id = '';
+      if (valeur) {
+        api.get(`/matieres/${valeur}/sous-themes`).then(setSousThemes);
+      } else {
+        setSousThemes([]);
+      }
+    }
+    setFiltres(suivant);
+    rafraichir(suivant);
+  }
 
   async function valider(id) {
     setAction(id);
@@ -48,29 +81,58 @@ export default function FileValidation() {
     }
   }
 
-  if (questions === null) return <p className="p-8 font-corps text-ardoise">Chargement...</p>;
-
   return (
     <div className="p-8">
       <h1 className="font-display font-semibold text-2xl text-encre mb-1">File de validation</h1>
-      <p className="font-corps text-sm text-ardoise mb-6">{questions.length} question{questions.length !== 1 ? 's' : ''} à traiter</p>
+      <p className="font-corps text-sm text-ardoise mb-6">
+        {questions === null ? 'Chargement...' : `${questions.length} question${questions.length !== 1 ? 's' : ''} à traiter`}
+      </p>
 
-      {questions.length === 0 ? (
-        <p className="font-corps text-ardoise">Rien à valider pour l'instant.</p>
+      <div className="flex flex-wrap gap-3 mb-6 max-w-3xl">
+        <select
+          value={filtres.matiere_id} onChange={(e) => changerFiltre('matiere_id', e.target.value)}
+          className="border border-encre-100 rounded-lg px-3 py-2 font-corps text-sm bg-white"
+        >
+          <option value="">Toutes les matières</option>
+          {matieres.map((m) => <option key={m.id} value={m.id}>{m.nom}</option>)}
+        </select>
+        <select
+          value={filtres.sous_theme_id} onChange={(e) => changerFiltre('sous_theme_id', e.target.value)}
+          disabled={!filtres.matiere_id}
+          className="border border-encre-100 rounded-lg px-3 py-2 font-corps text-sm bg-white disabled:opacity-50"
+        >
+          <option value="">Tous les sous-thèmes</option>
+          {sousThemes.map((s) => <option key={s.id} value={s.id}>{s.nom}</option>)}
+        </select>
+        <select
+          value={filtres.origine} onChange={(e) => changerFiltre('origine', e.target.value)}
+          className="border border-encre-100 rounded-lg px-3 py-2 font-corps text-sm bg-white"
+        >
+          {ORIGINES.map((o) => <option key={o.valeur} value={o.valeur}>{o.libelle}</option>)}
+        </select>
+      </div>
+
+      {questions === null ? null : questions.length === 0 ? (
+        <p className="font-corps text-ardoise">Rien à valider pour ces critères.</p>
       ) : (
         <div className="space-y-4 max-w-3xl">
           {questions.map((q) => (
             <div key={q.id} className="bg-white border border-encre-100 rounded-2xl p-5">
-              <div className="flex items-center gap-2 mb-2">
+              <div className="flex items-center gap-2 mb-2 flex-wrap">
                 <span className="font-corps text-xs bg-encre-100 text-encre-600 rounded-full px-2 py-0.5">{q.niveau}</span>
                 <span className="font-corps text-xs bg-encre-100 text-encre-600 rounded-full px-2 py-0.5">{q.matiere}</span>
                 {q.sous_theme && <span className="font-corps text-xs bg-encre-100 text-encre-600 rounded-full px-2 py-0.5">{q.sous_theme}</span>}
+                {q.source_fichier && (
+                  <span className="font-corps text-xs bg-encre-100 text-encre-600 rounded-full px-2 py-0.5" title={q.source_fichier}>
+                    📄 {q.source_fichier.length > 24 ? `${q.source_fichier.slice(0, 24)}…` : q.source_fichier}
+                  </span>
+                )}
                 {q.score_confiance !== null && q.score_confiance !== undefined && (
                   <span className={`font-corps text-xs rounded-full px-2 py-0.5 ${
                     q.score_confiance >= 0.85 ? 'bg-succes/10 text-succes' :
                     q.score_confiance >= 0.6 ? 'bg-or-100 text-or-600' : 'bg-erreur/10 text-erreur'
                   }`}>
-                    {q.score_confiance >= 0.85 ? '🟢' : q.score_confiance >= 0.6 ? '🟡' : '🔴'} Confiance IA {Math.round(q.score_confiance * 100)}%
+                    {q.score_confiance >= 0.85 ? '🟢' : q.score_confiance >= 0.6 ? '🟡' : '🔴'} Confiance {Math.round(q.score_confiance * 100)}%
                   </span>
                 )}
                 <span className="font-corps text-xs bg-or-100 text-or-600 rounded-full px-2 py-0.5 ml-auto">{q.origine}</span>
