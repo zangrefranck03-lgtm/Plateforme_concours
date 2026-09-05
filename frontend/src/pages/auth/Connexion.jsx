@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/useAuth';
+import { api } from '../../api/client';
 
 export default function Connexion() {
   const { connexion } = useAuth();
@@ -9,6 +10,12 @@ export default function Connexion() {
   const [motDePasse, setMotDePasse] = useState('');
   const [erreur, setErreur] = useState('');
   const [enCours, setEnCours] = useState(false);
+
+  const [modeOublie, setModeOublie] = useState(false);
+  const [emailOublie, setEmailOublie] = useState('');
+  const [messageOublie, setMessageOublie] = useState('');
+  const [erreurOublie, setErreurOublie] = useState('');
+  const [enCoursOublie, setEnCoursOublie] = useState(false);
 
   async function soumettre(e) {
     e.preventDefault();
@@ -24,6 +31,21 @@ export default function Connexion() {
     }
   }
 
+  async function demanderReinitialisation(e) {
+    e.preventDefault();
+    setErreurOublie('');
+    setMessageOublie('');
+    setEnCoursOublie(true);
+    try {
+      const r = await api.post('/auth/mot-de-passe-oublie', { email: emailOublie });
+      setMessageOublie(r.message);
+    } catch (err) {
+      setErreurOublie(err.message || 'Demande impossible');
+    } finally {
+      setEnCoursOublie(false);
+    }
+  }
+
   return (
     <div className="min-h-screen bg-encre flex items-center justify-center px-6">
       <div className="w-full max-w-sm">
@@ -35,33 +57,75 @@ export default function Connexion() {
           <p className="font-corps text-encre-100 text-sm mt-1">Connecte-toi pour continuer tes révisions</p>
         </div>
 
-        <form onSubmit={soumettre} className="bg-papier rounded-2xl p-6 shadow-xl">
-          {erreur && (
-            <p className="mb-4 text-sm font-corps text-erreur bg-erreur/10 rounded-lg px-3 py-2">{erreur}</p>
-          )}
-          <label className="block mb-4">
-            <span className="font-corps text-sm text-encre-600 font-medium">Email</span>
-            <input
-              type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-encre-100 px-3 py-2 font-corps focus:outline-none focus:ring-2 focus:ring-or"
-              placeholder="toi@exemple.com"
-            />
-          </label>
-          <label className="block mb-6">
-            <span className="font-corps text-sm text-encre-600 font-medium">Mot de passe</span>
-            <input
-              type="password" required value={motDePasse} onChange={(e) => setMotDePasse(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-encre-100 px-3 py-2 font-corps focus:outline-none focus:ring-2 focus:ring-or"
-              placeholder="••••••••"
-            />
-          </label>
-          <button
-            type="submit" disabled={enCours}
-            className="w-full bg-encre text-papier font-corps font-semibold rounded-lg py-2.5 hover:bg-encre-600 transition disabled:opacity-60"
-          >
-            {enCours ? 'Connexion...' : 'Se connecter'}
-          </button>
-        </form>
+        {modeOublie ? (
+          <form onSubmit={demanderReinitialisation} className="bg-papier rounded-2xl p-6 shadow-xl">
+            {erreurOublie && (
+              <p className="mb-4 text-sm font-corps text-erreur bg-erreur/10 rounded-lg px-3 py-2">{erreurOublie}</p>
+            )}
+            {messageOublie && (
+              <p className="mb-4 text-sm font-corps text-succes bg-succes/10 rounded-lg px-3 py-2">{messageOublie}</p>
+            )}
+            <p className="font-corps text-sm text-ardoise mb-4">
+              Entre ton email : un lien de réinitialisation te sera envoyé (valable 15 minutes).
+            </p>
+            <label className="block mb-4">
+              <span className="font-corps text-sm text-encre-600 font-medium">Email</span>
+              <input
+                type="email" required value={emailOublie} onChange={(e) => setEmailOublie(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-encre-100 px-3 py-2 font-corps focus:outline-none focus:ring-2 focus:ring-or"
+                placeholder="toi@exemple.com"
+              />
+            </label>
+            <button
+              type="submit" disabled={enCoursOublie}
+              className="w-full bg-encre text-papier font-corps font-semibold rounded-lg py-2.5 hover:bg-encre-600 transition disabled:opacity-60"
+            >
+              {enCoursOublie ? 'Envoi...' : 'Envoyer le lien'}
+            </button>
+            <button
+              type="button" onClick={() => { setModeOublie(false); setErreurOublie(''); setMessageOublie(''); }}
+              className="w-full mt-3 font-corps text-sm text-ardoise hover:text-encre transition"
+            >
+              Retour à la connexion
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={soumettre} className="bg-papier rounded-2xl p-6 shadow-xl">
+            {erreur && (
+              <p className="mb-4 text-sm font-corps text-erreur bg-erreur/10 rounded-lg px-3 py-2">{erreur}</p>
+            )}
+            <label className="block mb-4">
+              <span className="font-corps text-sm text-encre-600 font-medium">Email</span>
+              <input
+                type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-encre-100 px-3 py-2 font-corps focus:outline-none focus:ring-2 focus:ring-or"
+                placeholder="toi@exemple.com"
+              />
+            </label>
+            <label className="block mb-2">
+              <span className="font-corps text-sm text-encre-600 font-medium">Mot de passe</span>
+              <input
+                type="password" required value={motDePasse} onChange={(e) => setMotDePasse(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-encre-100 px-3 py-2 font-corps focus:outline-none focus:ring-2 focus:ring-or"
+                placeholder="••••••••"
+              />
+            </label>
+            <div className="text-right mb-6">
+              <button
+                type="button" onClick={() => setModeOublie(true)}
+                className="font-corps text-xs text-ardoise hover:text-or transition"
+              >
+                Mot de passe oublié ?
+              </button>
+            </div>
+            <button
+              type="submit" disabled={enCours}
+              className="w-full bg-encre text-papier font-corps font-semibold rounded-lg py-2.5 hover:bg-encre-600 transition disabled:opacity-60"
+            >
+              {enCours ? 'Connexion...' : 'Se connecter'}
+            </button>
+          </form>
+        )}
 
         <p className="text-center mt-6 font-corps text-sm text-encre-100">
           Pas encore de compte ? <Link to="/inscription" className="text-or font-semibold">Inscris-toi</Link>

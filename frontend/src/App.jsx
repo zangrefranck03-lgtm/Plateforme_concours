@@ -7,6 +7,7 @@ import LayoutAdmin from './components/LayoutAdmin';
 
 import Connexion from './pages/auth/Connexion';
 import Inscription from './pages/auth/Inscription';
+import ReinitialiserMotDePasse from './pages/auth/ReinitialiserMotDePasse';
 
 import DashboardCandidat from './pages/candidat/DashboardCandidat';
 import Revisions from './pages/candidat/Revisions';
@@ -37,6 +38,7 @@ export default function App() {
     <Routes>
       <Route path="/connexion" element={<Connexion />} />
       <Route path="/inscription" element={<Inscription />} />
+      <Route path="/reinitialiser" element={<ReinitialiserMotDePasse />} />
 
       <Route path="/" element={<RouteProtegee roleRequis="candidat"><LayoutCandidat /></RouteProtegee>}>
         <Route index element={<DashboardCandidat />} />

@@ -1,9 +1,25 @@
 const bcrypt = require('bcryptjs');
 const pool = require('../config/db');
-const { genererToken } = require('../utils/jwt');
+const { genererToken, genererTokenReinitialisation, verifierToken } = require('../utils/jwt');
 const { normaliserTelephoneBurkina } = require('../utils/burkina');
+const { envoyerEmailReinitialisation } = require('../services/email.service');
 
 const NB_TOURS_HACHAGE = 10;
+
+// Valide la robustesse d'un mot de passe. Renvoie null si valide, sinon
+// un message d'erreur à afficher tel quel.
+function validerMotDePasse(motDePasse) {
+  if (typeof motDePasse !== 'string' || !motDePasse) {
+    return 'Le mot de passe est requis.';
+  }
+  if (motDePasse.length < 8) {
+    return 'Le mot de passe doit contenir au moins 8 caractères.';
+  }
+  if (!/[a-zA-Z]/.test(motDePasse) || !/[0-9]/.test(motDePasse)) {
+    return 'Le mot de passe doit contenir au moins une lettre et un chiffre.';
+  }
+  return null;
+}
 
 // POST /api/auth/inscription — toujours role='candidat'. Les comptes admin
 // se créent uniquement via le script scripts/creer-admin.js, jamais via
@@ -23,11 +39,9 @@ async function inscription(req, res) {
     if (telephone && !telephoneNormalise) {
       return res.status(400).json({ erreur: 'Numéro de téléphone burkinabè invalide. Format attendu : +226XXXXXXXX' });
     }
-    if (mot_de_passe.length < 8) {
-      return res.status(400).json({ erreur: 'Le mot de passe doit contenir au moins 8 caractères' });
-    }
-    if (!/[a-zA-Z]/.test(mot_de_passe) || !/[0-9]/.test(mot_de_passe)) {
-      return res.status(400).json({ erreur: 'Le mot de passe doit contenir au moins une lettre et un chiffre' });
+    const erreurMotDePasse = validerMotDePasse(mot_de_passe);
+    if (erreurMotDePasse) {
+      return res.status(400).json({ erreur: erreurMotDePasse });
     }
 
     const existe = await pool.query('SELECT id FROM utilisateurs WHERE email = $1', [emailNormalise]);
@@ -106,4 +120,96 @@ async function profil(req, res) {
   }
 }
 
-module.exports = { inscription, connexion, profil };
+// POST /api/auth/mot-de-passe-oublie — public. Génère un lien à usage
+// unique (15 min) et l'envoie par email si un compte correspond. Réponse
+// générique pour empêcher l'énumération des comptes.
+async function motDePasseOublie(req, res) {
+  try {
+    const { email } = req.body;
+    if (typeof email !== 'string' || !email.trim()) {
+      return res.status(400).json({ erreur: 'Champ obligatoire : email' });
+    }
+    const emailNormalise = email.trim().toLowerCase();
+    const result = await pool.query('SELECT id FROM utilisateurs WHERE email = $1', [emailNormalise]);
+    if (result.rows.length > 0) {
+      const jeton = genererTokenReinitialisation(result.rows[0].id);
+      const base = process.env.FRONTEND_URL || 'http://localhost:5173';
+      await envoyerEmailReinitialisation(emailNormalise, `${base}/reinitialiser?jeton=${jeton}`);
+    }
+    res.json({ message: "Si un compte existe avec cet email, un lien de réinitialisation vient d'être envoyé." });
+  } catch (err) {
+    console.error('Erreur lors de la demande de réinitialisation :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
+// POST /api/auth/reinitialiser-mot-de-passe — public. Vérifie le jeton puis
+// enregistre le nouveau mot de passe.
+async function reinitialiserMotDePasse(req, res) {
+  try {
+    const { jeton, nouveau_mot_de_passe } = req.body;
+    if (!jeton || !nouveau_mot_de_passe) {
+      return res.status(400).json({ erreur: 'Champs obligatoires : jeton, nouveau_mot_de_passe' });
+    }
+
+    let charge;
+    try {
+      charge = verifierToken(jeton);
+    } catch {
+      return res.status(400).json({ erreur: 'Lien de réinitialisation invalide ou expiré.' });
+    }
+    if (charge.but !== 'reinitialisation') {
+      return res.status(400).json({ erreur: 'Lien de réinitialisation invalide ou expiré.' });
+    }
+
+    const erreurMotDePasse = validerMotDePasse(nouveau_mot_de_passe);
+    if (erreurMotDePasse) {
+      return res.status(400).json({ erreur: erreurMotDePasse });
+    }
+
+    const hash = await bcrypt.hash(nouveau_mot_de_passe, NB_TOURS_HACHAGE);
+    await pool.query('UPDATE utilisateurs SET mot_de_passe_hash = $1 WHERE id = $2', [hash, charge.id]);
+    res.json({ message: 'Mot de passe réinitialisé. Tu peux maintenant te connecter.' });
+  } catch (err) {
+    console.error('Erreur lors de la réinitialisation :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
+// POST /api/auth/changer-mot-de-passe — authentifié. Vérifie le mot de
+// passe actuel puis enregistre le nouveau.
+async function changerMotDePasse(req, res) {
+  try {
+    const { mot_de_passe_actuel, nouveau_mot_de_passe } = req.body;
+    if (!mot_de_passe_actuel || !nouveau_mot_de_passe) {
+      return res.status(400).json({ erreur: 'Champs obligatoires : mot_de_passe_actuel, nouveau_mot_de_passe' });
+    }
+
+    const result = await pool.query('SELECT mot_de_passe_hash FROM utilisateurs WHERE id = $1', [req.user.id]);
+    if (result.rows.length === 0) {
+      return res.status(404).json({ erreur: 'Utilisateur introuvable' });
+    }
+
+    const valide = await bcrypt.compare(mot_de_passe_actuel, result.rows[0].mot_de_passe_hash);
+    if (!valide) {
+      return res.status(400).json({ erreur: 'Mot de passe actuel incorrect.' });
+    }
+
+    const erreurMotDePasse = validerMotDePasse(nouveau_mot_de_passe);
+    if (erreurMotDePasse) {
+      return res.status(400).json({ erreur: erreurMotDePasse });
+    }
+
+    const hash = await bcrypt.hash(nouveau_mot_de_passe, NB_TOURS_HACHAGE);
+    await pool.query('UPDATE utilisateurs SET mot_de_passe_hash = $1 WHERE id = $2', [hash, req.user.id]);
+    res.json({ message: 'Mot de passe modifié.' });
+  } catch (err) {
+    console.error('Erreur lors du changement de mot de passe :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
+module.exports = {
+  inscription, connexion, profil,
+  motDePasseOublie, reinitialiserMotDePasse, changerMotDePasse,
+};

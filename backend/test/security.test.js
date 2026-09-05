@@ -76,3 +76,21 @@ test('verifie le webhook paiement sur le corps brut signe', async () => {
     }
   }), 400);
 });
+
+test('exige un email pour la demande de reinitialisation', async () => {
+  const body = JSON.stringify({});
+  assert.equal(await request('/api/auth/mot-de-passe-oublie', {
+    method: 'POST',
+    body,
+    headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }
+  }), 400);
+});
+
+test('refuse une reinitialisation avec un jeton invalide', async () => {
+  const body = JSON.stringify({ jeton: 'jeton-invalide', nouveau_mot_de_passe: 'motdepasse123' });
+  assert.equal(await request('/api/auth/reinitialiser-mot-de-passe', {
+    method: 'POST',
+    body,
+    headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }
+  }), 400);
+});

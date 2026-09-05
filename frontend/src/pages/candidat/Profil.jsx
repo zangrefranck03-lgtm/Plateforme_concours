@@ -13,6 +13,10 @@ export default function Profil() {
   const [editionObjectif, setEditionObjectif] = useState(false);
   const [formObjectif, setFormObjectif] = useState({ niveau_id: '', date_examen: '' });
   const [enregistrement, setEnregistrement] = useState(false);
+  const [formMdp, setFormMdp] = useState({ actuel: '', nouveau: '', confirmation: '' });
+  const [enCoursMdp, setEnCoursMdp] = useState(false);
+  const [messageMdp, setMessageMdp] = useState('');
+  const [erreurMdp, setErreurMdp] = useState('');
 
   function rafraichirObjectif() {
     api.get('/objectif/moi').then((o) => {
@@ -42,6 +46,29 @@ export default function Profil() {
       setEditionObjectif(false);
     } finally {
       setEnregistrement(false);
+    }
+  }
+
+  async function changerMotDePasse(e) {
+    e.preventDefault();
+    setErreurMdp('');
+    setMessageMdp('');
+    if (formMdp.nouveau !== formMdp.confirmation) {
+      setErreurMdp('Les deux mots de passe ne correspondent pas.');
+      return;
+    }
+    setEnCoursMdp(true);
+    try {
+      const r = await api.post('/auth/changer-mot-de-passe', {
+        mot_de_passe_actuel: formMdp.actuel,
+        nouveau_mot_de_passe: formMdp.nouveau,
+      });
+      setMessageMdp(r.message);
+      setFormMdp({ actuel: '', nouveau: '', confirmation: '' });
+    } catch (err) {
+      setErreurMdp(err.message || 'Modification impossible');
+    } finally {
+      setEnCoursMdp(false);
     }
   }
 
@@ -150,6 +177,31 @@ export default function Profil() {
             ? `Actif jusqu'au ${new Date(abonnement.abonnement.date_fin).toLocaleDateString('fr-FR')}`
             : 'Aucun abonnement actif'}
         </p>
+      </div>
+
+      <div className="bg-white border border-encre-100 rounded-xl p-4 space-y-3">
+        <p className="font-corps font-semibold text-encre text-sm">🔒 Changer de mot de passe</p>
+        {messageMdp && (
+          <p className="font-corps text-sm text-succes bg-succes/10 rounded-lg px-3 py-2">{messageMdp}</p>
+        )}
+        {erreurMdp && (
+          <p className="font-corps text-sm text-erreur bg-erreur/10 rounded-lg px-3 py-2">{erreurMdp}</p>
+        )}
+        <form onSubmit={changerMotDePasse} className="space-y-3">
+          <input type="password" required placeholder="Mot de passe actuel" value={formMdp.actuel}
+            onChange={(e) => setFormMdp((f) => ({ ...f, actuel: e.target.value }))}
+            className="w-full border border-encre-100 rounded-lg px-3 py-2 font-corps text-sm" />
+          <input type="password" required placeholder="Nouveau mot de passe" value={formMdp.nouveau}
+            onChange={(e) => setFormMdp((f) => ({ ...f, nouveau: e.target.value }))}
+            className="w-full border border-encre-100 rounded-lg px-3 py-2 font-corps text-sm" />
+          <input type="password" required placeholder="Confirme le nouveau mot de passe" value={formMdp.confirmation}
+            onChange={(e) => setFormMdp((f) => ({ ...f, confirmation: e.target.value }))}
+            className="w-full border border-encre-100 rounded-lg px-3 py-2 font-corps text-sm" />
+          <button type="submit" disabled={enCoursMdp}
+            className="w-full bg-encre text-papier font-corps font-semibold rounded-lg py-2 text-sm disabled:opacity-60">
+            {enCoursMdp ? 'Modification...' : 'Mettre à jour'}
+          </button>
+        </form>
       </div>
 
       <button
