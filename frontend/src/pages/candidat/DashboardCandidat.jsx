@@ -9,6 +9,11 @@ function premierPrenom(nomComplet) {
   return (nomComplet || '').trim().split(' ')[0];
 }
 
+function formatDate(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
+}
+
 export default function DashboardCandidat() {
   const { utilisateur } = useAuth();
   const [gami, setGami] = useState(null);
@@ -16,6 +21,7 @@ export default function DashboardCandidat() {
   const [matieres, setMatieres] = useState(null);
   const [abonnement, setAbonnement] = useState(null);
   const [objectif, setObjectif] = useState(null);
+  const [examens, setExamens] = useState(null);
 
   useEffect(() => {
     api.get('/gamification/moi').then(setGami);
@@ -23,11 +29,20 @@ export default function DashboardCandidat() {
     api.get('/revisions/matieres').then(setMatieres);
     api.get('/abonnements/moi').then(setAbonnement);
     api.get('/objectif/moi').then(setObjectif);
+    api.get('/examens/moi').then(setExamens);
   }, []);
 
   const objectifJour = 15; // nombre de questions visées par jour, fixe pour l'instant
   const dejaFaitesAujourdhui = gami?.actif_aujourdhui ? Math.min(objectifJour, dues === 0 ? objectifJour : objectifJour - (dues || 0)) : 0;
   const pourcentageJour = gami ? Math.min(100, Math.round((dejaFaitesAujourdhui / objectifJour) * 100)) : 0;
+  const examensTermines = (examens || []).filter((e) => e.statut === 'termine');
+  const meilleurExamen = examensTermines.reduce(
+    (meilleur, e) => {
+      const ratio = e.bareme ? Number(e.note) / Number(e.bareme) : 0;
+      return ratio > meilleur.ratio ? { ...e, ratio } : meilleur;
+    },
+    { ratio: -1 }
+  );
 
   return (
     <div className="px-5 py-6 space-y-6">
@@ -117,6 +132,55 @@ export default function DashboardCandidat() {
         <p className="font-display font-semibold text-encre">🔥 Passer un examen blanc</p>
         <p className="font-corps text-sm text-ardoise mt-0.5">Teste-toi en conditions réelles →</p>
       </Link>
+
+      <div>
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="font-display font-semibold text-lg text-encre">Mes examens blancs</h2>
+          {meilleurExamen.ratio >= 0 && (
+            <p className="font-corps text-xs text-ardoise">
+              Meilleure note :{' '}
+              <span className="font-donnee font-semibold text-encre">
+                {Number(meilleurExamen.note)}/{Number(meilleurExamen.bareme)}
+              </span>
+            </p>
+          )}
+        </div>
+
+        {examens === null && <p className="font-corps text-sm text-ardoise">Chargement...</p>}
+        {examens?.length === 0 && (
+          <p className="bg-white border border-encre-100 rounded-xl px-4 py-3 font-corps text-sm text-ardoise">
+            Aucun examen passé pour l'instant.
+          </p>
+        )}
+
+        <div className="space-y-2">
+          {(examens || []).slice(0, 3).map((e) => (
+            <Link
+              key={e.id}
+              to={`/examens/${e.id}`}
+              className="flex items-center justify-between bg-white border border-encre-100 rounded-xl px-4 py-3 hover:border-or transition"
+            >
+              <div>
+                <p className="font-corps font-semibold text-encre text-sm">
+                  {[e.matiere_nom, e.niveau_nom].filter(Boolean).join(' · ') || 'Examen blanc'}
+                </p>
+                <p className="font-corps text-xs text-ardoise mt-0.5">
+                  {formatDate(e.date_debut)} · {e.nb_bonnes_reponses}/{e.nb_bonnes_reponses + e.nb_mauvaises_reponses + e.nb_non_reponses} bonnes réponses
+                </p>
+              </div>
+              <div className="text-right">
+                {e.statut === 'termine' ? (
+                  <p className="font-donnee font-semibold text-encre">
+                    {Number(e.note)}/{Number(e.bareme)}
+                  </p>
+                ) : (
+                  <p className="font-corps text-xs text-or font-semibold">En cours</p>
+                )}
+              </div>
+            </Link>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

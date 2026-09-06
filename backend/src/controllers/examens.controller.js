@@ -242,10 +242,14 @@ async function obtenirExamen(req, res) {
 async function mesExamens(req, res) {
   try {
     const result = await pool.query(
-      `SELECT id, niveau_id, matiere_id, statut, note, bareme,
-              nb_bonnes_reponses, nb_mauvaises_reponses, nb_non_reponses,
-              date_debut, date_fin
-       FROM examens_blancs WHERE utilisateur_id = $1 ORDER BY date_debut DESC`,
+      `SELECT e.id, e.niveau_id, e.matiere_id, e.statut, e.note, e.bareme,
+              e.nb_bonnes_reponses, e.nb_mauvaises_reponses, e.nb_non_reponses,
+              e.date_debut, e.date_fin,
+              n.nom AS niveau_nom, m.nom AS matiere_nom
+       FROM examens_blancs e
+       LEFT JOIN niveaux n ON n.id = e.niveau_id
+       LEFT JOIN matieres m ON m.id = e.matiere_id
+       WHERE e.utilisateur_id = $1 ORDER BY e.date_debut DESC`,
       [req.user.id]
     );
     res.json(result.rows);

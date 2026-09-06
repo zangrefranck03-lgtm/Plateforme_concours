@@ -17,6 +17,11 @@ export default function DashboardAdmin() {
         { libelle: 'Questions validées', valeur: stats.questions.validees, lien: '/admin/questions' },
         { libelle: 'Questions à valider', valeur: stats.questions.en_attente, lien: '/admin/validation' },
         { libelle: 'Examens terminés', valeur: stats.examens_termines, lien: null },
+        {
+          libelle: 'Taux de réussite global',
+          valeur: stats.taux_reussite_global == null ? '—' : `${Number(stats.taux_reussite_global).toLocaleString('fr-FR')} %`,
+          lien: null,
+        },
       ]
     : [];
 
