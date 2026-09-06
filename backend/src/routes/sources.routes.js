@@ -22,9 +22,24 @@ const upload = multer({
   limits: { fileSize: 25 * 1024 * 1024 },
   fileFilter: (req, file, callback) => {
     const extensionsAutorisees = new Set(['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.txt', '.md', '.json', '.csv']);
+    const mimesAutorises = new Set([
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.ms-excel',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'text/plain',
+      'text/csv',
+      'application/csv',
+      'text/markdown',
+      'application/json',
+    ]);
     const extension = path.extname(file.originalname).toLowerCase();
     if (!extensionsAutorisees.has(extension)) {
       return callback(new Error('Format de fichier non autorisé. Formats acceptés : PDF, Word, Excel, TXT, Markdown, JSON et CSV.'));
+    }
+    if (!mimesAutorises.has(file.mimetype)) {
+      return callback(new Error('Format de fichier non autorisé (type MIME non reconnu).'));
     }
     return callback(null, true);
   }

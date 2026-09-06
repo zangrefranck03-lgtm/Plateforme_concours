@@ -5,6 +5,22 @@ const { normaliserTelephoneBurkina } = require('../utils/burkina');
 const { envoyerEmailReinitialisation } = require('../services/email.service');
 
 const NB_TOURS_HACHAGE = 10;
+const SEUIL_ECHECS_CONNEXION = 5;
+const DUREE_VERROUILLAGE_MINUTES = 15;
+
+// Hachage bcrypt valide (de la chaîne "password"), utilisé uniquement pour
+// uniformiser le temps de réponse quand l'email n'existe pas, afin de ne
+// pas permettre l'énumération des comptes par mesure de timing.
+const HACHAGE_FACTICE = '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
+
+// Petite liste noire de mots de passe triviaux, en complément des règles
+// de robustesse (longueur + lettre + chiffre). Volontairement minimale :
+// la longueur reste la meilleure défense.
+const MOTS_DE_PASSE_COURANTS = new Set([
+  '12345678', '123456789', '1234567890', 'password', 'password1', 'password123',
+  'motdepasse', 'motdepasse1', 'azertyuiop', 'qwerty123', '11111111', '00000000',
+  'aaaaaaaa', 'succes123', 'concours123', 'admin12345',
+]);
 
 // Valide la robustesse d'un mot de passe. Renvoie null si valide, sinon
 // un message d'erreur à afficher tel quel.
@@ -17,6 +33,9 @@ function validerMotDePasse(motDePasse) {
   }
   if (!/[a-zA-Z]/.test(motDePasse) || !/[0-9]/.test(motDePasse)) {
     return 'Le mot de passe doit contenir au moins une lettre et un chiffre.';
+  }
+  if (MOTS_DE_PASSE_COURANTS.has(motDePasse.toLowerCase())) {
+    return 'Ce mot de passe est trop courant. Choisis-en un autre.';
   }
   return null;
 }
@@ -75,10 +94,11 @@ async function connexion(req, res) {
     }
 
     const result = await pool.query(
-      'SELECT id, nom_complet, email, mot_de_passe_hash, role, actif FROM utilisateurs WHERE email = $1',
+      'SELECT id, nom_complet, email, mot_de_passe_hash, role, actif, echecs_connexion, verrouille_jusqua FROM utilisateurs WHERE email = $1',
       [email.trim().toLowerCase()]
     );
     if (result.rows.length === 0) {
+      await bcrypt.compare(mot_de_passe, HACHAGE_FACTICE);
       return res.status(401).json({ erreur: 'Email ou mot de passe incorrect' });
     }
 
@@ -86,16 +106,33 @@ async function connexion(req, res) {
     if (!utilisateur.actif) {
       return res.status(403).json({ erreur: 'Ce compte a été désactivé' });
     }
+    if (utilisateur.verrouille_jusqua && new Date(utilisateur.verrouille_jusqua) > new Date()) {
+      return res.status(423).json({ erreur: 'Compte temporairement verrouillé suite à trop de tentatives. Réessaie plus tard.' });
+    }
 
     const motDePasseValide = await bcrypt.compare(mot_de_passe, utilisateur.mot_de_passe_hash);
     if (!motDePasseValide) {
+      const echecs = (utilisateur.echecs_connexion || 0) + 1;
+      if (echecs >= SEUIL_ECHECS_CONNEXION) {
+        await pool.query(
+          `UPDATE utilisateurs SET echecs_connexion = 0, verrouille_jusqua = now() + INTERVAL '${DUREE_VERROUILLAGE_MINUTES} minutes' WHERE id = $1`,
+          [utilisateur.id]
+        );
+      } else {
+        await pool.query('UPDATE utilisateurs SET echecs_connexion = $1 WHERE id = $2', [echecs, utilisateur.id]);
+      }
       return res.status(401).json({ erreur: 'Email ou mot de passe incorrect' });
     }
 
-    await pool.query('UPDATE utilisateurs SET derniere_connexion = now() WHERE id = $1', [utilisateur.id]);
+    await pool.query(
+      'UPDATE utilisateurs SET derniere_connexion = now(), echecs_connexion = 0, verrouille_jusqua = NULL WHERE id = $1',
+      [utilisateur.id]
+    );
 
     const token = genererToken(utilisateur);
     delete utilisateur.mot_de_passe_hash;
+    delete utilisateur.echecs_connexion;
+    delete utilisateur.verrouille_jusqua;
     res.json({ utilisateur, token });
   } catch (err) {
     console.error('Erreur lors de la connexion :', err);

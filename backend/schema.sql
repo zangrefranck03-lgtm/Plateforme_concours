@@ -50,6 +50,8 @@ CREATE TABLE utilisateurs (
     role                role_utilisateur NOT NULL DEFAULT 'candidat',
     telephone           VARCHAR(20),
     actif               BOOLEAN NOT NULL DEFAULT TRUE,
+    echecs_connexion    INTEGER NOT NULL DEFAULT 0,   -- anti brute-force
+    verrouille_jusqua   TIMESTAMPTZ,                  -- verrouillage temporaire du compte
     date_creation       TIMESTAMPTZ NOT NULL DEFAULT now(),
     derniere_connexion  TIMESTAMPTZ
 );
