@@ -27,7 +27,7 @@ CREATE TYPE formule_abonnement AS ENUM ('mensuel', 'trimestriel', 'annuel');
 
 CREATE TYPE statut_abonnement AS ENUM ('actif', 'expire', 'annule');
 
-CREATE TYPE moyen_paiement AS ENUM ('orange_money', 'moov_money', 'telecel_money', 'coris_money', 'carte_bancaire');
+CREATE TYPE moyen_paiement AS ENUM ('orange_money', 'moov_money', 'mtn_money', 'telecel_money', 'coris_money', 'carte_bancaire');
 
 CREATE TYPE statut_paiement AS ENUM ('en_attente', 'reussi', 'echoue', 'rembourse');
 

@@ -11,6 +11,7 @@ const FORMULES = [
 const MOYENS = [
   { id: 'orange_money', libelle: 'Orange Money', mobile: true },
   { id: 'moov_money', libelle: 'Moov Money', mobile: true },
+  { id: 'mtn_money', libelle: 'MTN Mobile Money', mobile: true },
   { id: 'telecel_money', libelle: 'Telecel Money', mobile: true },
   { id: 'coris_money', libelle: 'Coris Money', mobile: true },
   { id: 'carte_bancaire', libelle: 'Carte bancaire', mobile: false },

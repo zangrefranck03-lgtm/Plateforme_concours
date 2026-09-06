@@ -1,6 +1,7 @@
 const MOYENS_PAIEMENT_BF = new Set([
   'orange_money',
   'moov_money',
+  'mtn_money',
   'telecel_money',
   'coris_money',
   'carte_bancaire',

@@ -8,6 +8,7 @@
 const PREFIXES = {
   orange_money: 'ORANGE_MONEY',
   moov_money: 'MOOV_MONEY',
+  mtn_money: 'MTN_MONEY',
   telecel_money: 'TELECEL_MONEY',
   coris_money: 'CORIS_MONEY',
 };
