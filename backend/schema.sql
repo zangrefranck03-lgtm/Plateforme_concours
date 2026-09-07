@@ -62,6 +62,20 @@ CREATE TABLE utilisateurs (
 CREATE INDEX idx_utilisateurs_email ON utilisateurs(email);
 CREATE INDEX idx_utilisateurs_role ON utilisateurs(role);
 
+-- Sessions actives : une par appareil connecté. Le jti est embarqué dans le
+-- JWT et vérifié à chaque requête, ce qui permet de révoquer une session
+-- (déconnexion) et de limiter le nombre d'appareils simultanés par compte.
+CREATE TABLE sessions (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    utilisateur_id    UUID NOT NULL REFERENCES utilisateurs(id) ON DELETE CASCADE,
+    jti               VARCHAR(64) NOT NULL UNIQUE,
+    appareil          VARCHAR(255),
+    cree_le           TIMESTAMPTZ NOT NULL DEFAULT now(),
+    actif             BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+CREATE INDEX idx_sessions_utilisateur ON sessions(utilisateur_id) WHERE actif;
+
 
 -- ---------------------------------------------------------------------
 -- ORGANISATION DES CONTENUS : NIVEAUX / MATIÈRES / SOUS-THÈMES / TYPES

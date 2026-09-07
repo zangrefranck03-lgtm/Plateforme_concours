@@ -42,6 +42,8 @@ export function AuthProvider({ children }) {
   }
 
   function deconnexion() {
+    // Révoque la session côté serveur (meilleur effort) puis efface le token.
+    api.post('/auth/deconnexion').catch(() => {});
     localStorage.removeItem('token');
     setUtilisateur(null);
   }

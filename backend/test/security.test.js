@@ -8,7 +8,7 @@ process.env.CORS_ORIGIN = 'http://localhost:5173';
 process.env.PAYMENT_WEBHOOK_SECRET = 'payment-test-secret';
 
 const { app } = require('../src/server');
-const { genererToken } = require('../src/utils/jwt');
+const { genererToken, genererTokenReinitialisation } = require('../src/utils/jwt');
 
 function request(path, options = {}) {
   return new Promise((resolve, reject) => {
@@ -42,6 +42,13 @@ test('refuse une route protegee sans token', async () => {
 test('refuse un token invalide', async () => {
   assert.equal(await request('/api/auth/moi', {
     headers: { Authorization: 'Bearer token-invalide' }
+  }), 401);
+});
+
+test('refuse un jeton de reinitialisation comme jeton de session', async () => {
+  const token = genererTokenReinitialisation('test-user');
+  assert.equal(await request('/api/auth/moi', {
+    headers: { Authorization: `Bearer ${token}` }
   }), 401);
 });
 

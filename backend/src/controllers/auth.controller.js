@@ -1,7 +1,7 @@
 const bcrypt = require('bcryptjs');
 const crypto = require('node:crypto');
 const pool = require('../config/db');
-const { genererToken, genererTokenReinitialisation, verifierToken } = require('../utils/jwt');
+const { genererToken, genererJti, genererTokenReinitialisation, verifierToken } = require('../utils/jwt');
 const { normaliserTelephoneBurkina } = require('../utils/burkina');
 const { envoyerEmailReinitialisation, envoyerCodeVerification } = require('../services/email.service');
 
@@ -9,6 +9,7 @@ const NB_TOURS_HACHAGE = 10;
 const SEUIL_ECHECS_CONNEXION = 5;
 const DUREE_VERROUILLAGE_MINUTES = 15;
 const DUREE_CODE_VERIFICATION_MINUTES = 10;
+const MAX_APPAREILS = 2; // nombre maximal de sessions (appareils) simultanées par compte
 
 // Hachage bcrypt valide (de la chaîne "password"), utilisé uniquement pour
 // uniformiser le temps de réponse quand l'email n'existe pas, afin de ne
@@ -54,6 +55,27 @@ async function genererCodeVerification() {
   };
 }
 
+// Crée une session (appareil) pour l'utilisateur et applique la limite
+// MAX_APPAREILS : les sessions les plus anciennes au-delà de la limite sont
+// désactivées (déconnexion forcée de l'appareil le plus ancien).
+async function creerSession(utilisateurId, req) {
+  const jti = genererJti();
+  const actives = await pool.query(
+    'SELECT jti FROM sessions WHERE utilisateur_id = $1 AND actif = TRUE ORDER BY cree_le ASC',
+    [utilisateurId]
+  );
+  const enTrop = actives.rows.length - (MAX_APPAREILS - 1);
+  for (const session of enTrop > 0 ? actives.rows.slice(0, enTrop) : []) {
+    await pool.query('UPDATE sessions SET actif = FALSE WHERE jti = $1', [session.jti]);
+  }
+  const appareil = (req.headers['user-agent'] || '').slice(0, 255);
+  await pool.query(
+    'INSERT INTO sessions (utilisateur_id, jti, appareil) VALUES ($1, $2, $3)',
+    [utilisateurId, jti, appareil]
+  );
+  return jti;
+}
+
 // POST /api/auth/inscription — toujours role='candidat'. Les comptes admin
 // se créent uniquement via le script scripts/creer-admin.js, jamais via
 // une route publique.
@@ -93,7 +115,8 @@ async function inscription(req, res) {
 
     const utilisateur = result.rows[0];
     await envoyerCodeVerification(emailNormalise, code);
-    const token = genererToken(utilisateur);
+    const jti = await creerSession(utilisateur.id, req);
+    const token = genererToken(utilisateur, jti);
     res.status(201).json({ utilisateur, token });
   } catch (err) {
     console.error('Erreur lors de l\'inscription :', err);
@@ -145,7 +168,8 @@ async function connexion(req, res) {
       [utilisateur.id]
     );
 
-    const token = genererToken(utilisateur);
+    const jti = await creerSession(utilisateur.id, req);
+    const token = genererToken(utilisateur, jti);
     delete utilisateur.mot_de_passe_hash;
     delete utilisateur.echecs_connexion;
     delete utilisateur.verrouille_jusqua;
@@ -328,8 +352,21 @@ async function changerMotDePasse(req, res) {
   }
 }
 
+// POST /api/auth/deconnexion — authentifié. Désactive la session courante.
+async function deconnexion(req, res) {
+  try {
+    if (req.user && req.user.jti) {
+      await pool.query('UPDATE sessions SET actif = FALSE WHERE jti = $1', [req.user.jti]);
+    }
+    res.json({ message: 'Déconnexion réussie.' });
+  } catch (err) {
+    console.error('Erreur lors de la déconnexion :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
 module.exports = {
-  inscription, connexion, profil,
+  inscription, connexion, deconnexion, profil,
   verifierEmail, renvoyerCodeVerification,
   motDePasseOublie, reinitialiserMotDePasse, changerMotDePasse,
 };
