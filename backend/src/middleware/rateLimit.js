@@ -29,4 +29,22 @@ const limiteurGlobal = rateLimit({
   legacyHeaders: false,
 });
 
-module.exports = { limiteurConnexion, limiteurInscription, limiteurGlobal };
+// Anti brute-force sur le code de vérification email : 10 essais / 15 min.
+const limiteurVerification = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: { erreur: 'Trop de tentatives de vérification. Réessaie dans quelques minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Anti-spam sur le renvoi du code de vérification : 3 renvois / heure.
+const limiteurRenvoiCode = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 3,
+  message: { erreur: 'Trop de renvois de code. Réessaie plus tard.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+module.exports = { limiteurConnexion, limiteurInscription, limiteurGlobal, limiteurVerification, limiteurRenvoiCode };

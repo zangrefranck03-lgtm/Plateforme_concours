@@ -4,6 +4,7 @@ import { api } from '../../api/client';
 import { useAuth } from '../../context/useAuth';
 import { styleMatiere } from '../../utils/matieres';
 import Etoiles from '../../components/Etoiles';
+import VerificationEmail from '../../components/VerificationEmail';
 
 function premierPrenom(nomComplet) {
   return (nomComplet || '').trim().split(' ')[0];
@@ -52,6 +53,15 @@ export default function DashboardCandidat() {
         </h1>
         <p className="font-corps text-ardoise text-sm mt-0.5">Prêt pour ta session ?</p>
       </div>
+
+      {utilisateur && utilisateur.email_verifie === false && (
+        <div className="bg-or-100 border border-or/30 rounded-2xl p-4">
+          <p className="font-corps text-sm font-semibold text-encre mb-3">
+            Vérifie ton adresse email pour accéder aux révisions et examens blancs.
+          </p>
+          <VerificationEmail email={utilisateur.email} />
+        </div>
+      )}
 
       <div className="flex gap-3">
         <div className="flex-1 bg-white border border-encre-100 rounded-xl px-4 py-3 flex items-center gap-2">

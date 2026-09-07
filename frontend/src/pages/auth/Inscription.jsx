@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/useAuth';
+import VerificationEmail from '../../components/VerificationEmail';
 
 export default function Inscription() {
   const { inscription } = useAuth();
@@ -11,6 +12,7 @@ export default function Inscription() {
   const [confirmation, setConfirmation] = useState('');
   const [erreur, setErreur] = useState('');
   const [enCours, setEnCours] = useState(false);
+  const [compteCree, setCompteCree] = useState(null);
 
   async function soumettre(e) {
     e.preventDefault();
@@ -25,13 +27,32 @@ export default function Inscription() {
     }
     setEnCours(true);
     try {
-      await inscription(nom, email, motDePasse);
-      navigate('/');
+      const compte = await inscription(nom, email, motDePasse);
+      setCompteCree(compte);
     } catch (err) {
       setErreur(err.message || 'Inscription impossible');
     } finally {
       setEnCours(false);
     }
+  }
+
+  if (compteCree) {
+    return (
+      <div className="min-h-screen bg-encre flex items-center justify-center px-6">
+        <div className="w-full max-w-sm">
+          <div className="text-center mb-8">
+            <div className="inline-flex items-center justify-center w-14 h-14 rounded-sceau bg-or text-encre font-display font-bold text-xl mb-4">
+              SC
+            </div>
+            <h1 className="font-display font-semibold text-2xl text-papier">Vérifie ton email</h1>
+            <p className="font-corps text-encre-100 text-sm mt-1">Dernière étape avant de commencer</p>
+          </div>
+          <div className="bg-papier rounded-2xl p-6 shadow-xl">
+            <VerificationEmail email={compteCree.email} onVerifie={() => navigate('/')} />
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (

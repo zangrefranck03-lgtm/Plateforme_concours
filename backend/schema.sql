@@ -52,6 +52,9 @@ CREATE TABLE utilisateurs (
     actif               BOOLEAN NOT NULL DEFAULT TRUE,
     echecs_connexion    INTEGER NOT NULL DEFAULT 0,   -- anti brute-force
     verrouille_jusqua   TIMESTAMPTZ,                  -- verrouillage temporaire du compte
+    email_verifie       BOOLEAN NOT NULL DEFAULT FALSE,
+    code_verification   VARCHAR(100),                 -- hash du code de vérification email
+    code_expire_le      TIMESTAMPTZ,
     date_creation       TIMESTAMPTZ NOT NULL DEFAULT now(),
     derniere_connexion  TIMESTAMPTZ
 );

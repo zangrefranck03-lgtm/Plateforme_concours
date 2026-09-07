@@ -1,12 +1,14 @@
 const bcrypt = require('bcryptjs');
+const crypto = require('node:crypto');
 const pool = require('../config/db');
 const { genererToken, genererTokenReinitialisation, verifierToken } = require('../utils/jwt');
 const { normaliserTelephoneBurkina } = require('../utils/burkina');
-const { envoyerEmailReinitialisation } = require('../services/email.service');
+const { envoyerEmailReinitialisation, envoyerCodeVerification } = require('../services/email.service');
 
 const NB_TOURS_HACHAGE = 10;
 const SEUIL_ECHECS_CONNEXION = 5;
 const DUREE_VERROUILLAGE_MINUTES = 15;
+const DUREE_CODE_VERIFICATION_MINUTES = 10;
 
 // Hachage bcrypt valide (de la chaîne "password"), utilisé uniquement pour
 // uniformiser le temps de réponse quand l'email n'existe pas, afin de ne
@@ -40,6 +42,18 @@ function validerMotDePasse(motDePasse) {
   return null;
 }
 
+// Génère un code de vérification email à 6 chiffres, stocké sous forme de
+// hachage bcrypt (jamais en clair), valable quelques minutes.
+async function genererCodeVerification() {
+  const code = String(crypto.randomInt(100000, 1000000));
+  const codeHash = await bcrypt.hash(code, 4);
+  return {
+    code,
+    codeHash,
+    expiration: new Date(Date.now() + DUREE_CODE_VERIFICATION_MINUTES * 60 * 1000),
+  };
+}
+
 // POST /api/auth/inscription — toujours role='candidat'. Les comptes admin
 // se créent uniquement via le script scripts/creer-admin.js, jamais via
 // une route publique.
@@ -69,14 +83,16 @@ async function inscription(req, res) {
     }
 
     const hash = await bcrypt.hash(mot_de_passe, NB_TOURS_HACHAGE);
+    const { code, codeHash, expiration } = await genererCodeVerification();
     const result = await pool.query(
-      `INSERT INTO utilisateurs (nom_complet, email, mot_de_passe_hash, telephone, role)
-       VALUES ($1, $2, $3, $4, 'candidat')
-       RETURNING id, nom_complet, email, role, date_creation`,
-      [nom_complet.trim(), emailNormalise, hash, telephoneNormalise]
+      `INSERT INTO utilisateurs (nom_complet, email, mot_de_passe_hash, telephone, role, code_verification, code_expire_le)
+       VALUES ($1, $2, $3, $4, 'candidat', $5, $6)
+       RETURNING id, nom_complet, email, role, date_creation, email_verifie`,
+      [nom_complet.trim(), emailNormalise, hash, telephoneNormalise, codeHash, expiration]
     );
 
     const utilisateur = result.rows[0];
+    await envoyerCodeVerification(emailNormalise, code);
     const token = genererToken(utilisateur);
     res.status(201).json({ utilisateur, token });
   } catch (err) {
@@ -94,7 +110,7 @@ async function connexion(req, res) {
     }
 
     const result = await pool.query(
-      'SELECT id, nom_complet, email, mot_de_passe_hash, role, actif, echecs_connexion, verrouille_jusqua FROM utilisateurs WHERE email = $1',
+      'SELECT id, nom_complet, email, mot_de_passe_hash, role, actif, email_verifie, echecs_connexion, verrouille_jusqua FROM utilisateurs WHERE email = $1',
       [email.trim().toLowerCase()]
     );
     if (result.rows.length === 0) {
@@ -144,7 +160,7 @@ async function connexion(req, res) {
 async function profil(req, res) {
   try {
     const result = await pool.query(
-      'SELECT id, nom_complet, email, telephone, role, date_creation FROM utilisateurs WHERE id = $1',
+      'SELECT id, nom_complet, email, telephone, role, date_creation, email_verifie FROM utilisateurs WHERE id = $1',
       [req.user.id]
     );
     if (result.rows.length === 0) {
@@ -153,6 +169,72 @@ async function profil(req, res) {
     res.json(result.rows[0]);
   } catch (err) {
     console.error('Erreur lors de la récupération du profil :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
+// POST /api/auth/verifier-email — authentifié. Vérifie le code à 6 chiffres
+// reçu par email et marque le compte comme vérifié.
+async function verifierEmail(req, res) {
+  try {
+    const { code } = req.body;
+    if (typeof code !== 'string' || !/^\d{6}$/.test(code.trim())) {
+      return res.status(400).json({ erreur: 'Code de vérification invalide (6 chiffres attendus).' });
+    }
+
+    const result = await pool.query(
+      'SELECT email_verifie, code_verification, code_expire_le FROM utilisateurs WHERE id = $1',
+      [req.user.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ erreur: 'Utilisateur introuvable' });
+    }
+
+    const compte = result.rows[0];
+    if (compte.email_verifie) {
+      return res.json({ message: 'Email déjà vérifié.' });
+    }
+    if (!compte.code_verification || !compte.code_expire_le || new Date(compte.code_expire_le) < new Date()) {
+      return res.status(400).json({ erreur: 'Code expiré. Demande un nouveau code.' });
+    }
+
+    const valide = await bcrypt.compare(code.trim(), compte.code_verification);
+    if (!valide) {
+      return res.status(400).json({ erreur: 'Code incorrect.' });
+    }
+
+    await pool.query(
+      'UPDATE utilisateurs SET email_verifie = TRUE, code_verification = NULL, code_expire_le = NULL WHERE id = $1',
+      [req.user.id]
+    );
+    res.json({ message: 'Email vérifié. Ton compte est maintenant complet.' });
+  } catch (err) {
+    console.error('Erreur lors de la vérification de l\'email :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
+// POST /api/auth/renvoyer-code-verification — authentifié. Régénère et
+// renvoie le code (limité par le rate limiter pour éviter le spam).
+async function renvoyerCodeVerification(req, res) {
+  try {
+    const result = await pool.query('SELECT email, email_verifie FROM utilisateurs WHERE id = $1', [req.user.id]);
+    if (result.rows.length === 0) {
+      return res.status(404).json({ erreur: 'Utilisateur introuvable' });
+    }
+    if (result.rows[0].email_verifie) {
+      return res.json({ message: 'Email déjà vérifié.' });
+    }
+
+    const { code, codeHash, expiration } = await genererCodeVerification();
+    await pool.query(
+      'UPDATE utilisateurs SET code_verification = $1, code_expire_le = $2 WHERE id = $3',
+      [codeHash, expiration, req.user.id]
+    );
+    await envoyerCodeVerification(result.rows[0].email, code);
+    res.json({ message: 'Un nouveau code vient d\'être envoyé.' });
+  } catch (err) {
+    console.error('Erreur lors du renvoi du code :', err);
     res.status(500).json({ erreur: 'Erreur serveur' });
   }
 }
@@ -248,5 +330,6 @@ async function changerMotDePasse(req, res) {
 
 module.exports = {
   inscription, connexion, profil,
+  verifierEmail, renvoyerCodeVerification,
   motDePasseOublie, reinitialiserMotDePasse, changerMotDePasse,
 };

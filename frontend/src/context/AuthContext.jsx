@@ -31,13 +31,23 @@ export function AuthProvider({ children }) {
     return u;
   }
 
+  async function verifierEmail(code) {
+    const r = await api.post('/auth/verifier-email', { code });
+    setUtilisateur((u) => (u ? { ...u, email_verifie: true } : u));
+    return r;
+  }
+
+  async function renvoyerCodeVerification() {
+    return api.post('/auth/renvoyer-code-verification', {});
+  }
+
   function deconnexion() {
     localStorage.removeItem('token');
     setUtilisateur(null);
   }
 
   return (
-    <AuthContext.Provider value={{ utilisateur, chargement, connexion, inscription, deconnexion }}>
+    <AuthContext.Provider value={{ utilisateur, chargement, connexion, inscription, verifierEmail, renvoyerCodeVerification, deconnexion }}>
       {children}
     </AuthContext.Provider>
   );

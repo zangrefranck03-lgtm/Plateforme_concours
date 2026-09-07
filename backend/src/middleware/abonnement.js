@@ -5,6 +5,15 @@ const pool = require('../config/db');
 // charges : « l'accès est automatiquement bloqué à l'expiration ».
 async function abonnementActifRequis(req, res, next) {
   try {
+    // L'accès au contenu payant exige d'abord une adresse email vérifiée
+    // (code à 6 chiffres envoyé à l'inscription) — filet anti-comptes robots.
+    const compte = await pool.query('SELECT email_verifie FROM utilisateurs WHERE id = $1', [req.user.id]);
+    if (compte.rows.length === 0 || !compte.rows[0].email_verifie) {
+      return res.status(403).json({
+        erreur: 'Vérifie ton adresse email pour accéder à ce contenu.',
+      });
+    }
+
     const result = await pool.query(
       `SELECT id FROM abonnements
        WHERE utilisateur_id = $1 AND statut = 'actif' AND date_fin >= CURRENT_DATE
