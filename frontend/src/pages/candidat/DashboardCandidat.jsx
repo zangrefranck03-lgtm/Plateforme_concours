@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Flame, Star, GraduationCap, Target, ArrowRight, FileText } from 'lucide-react';
 import { api } from '../../api/client';
 import { useAuth } from '../../context/useAuth';
 import { styleMatiere } from '../../utils/matieres';
@@ -49,9 +50,11 @@ export default function DashboardCandidat() {
     <div className="px-5 py-6 space-y-6">
       <div>
         <h1 className="font-display font-semibold text-2xl text-encre">
-          Bonjour {premierPrenom(utilisateur?.nom_complet)} 👋
+          Bonjour {premierPrenom(utilisateur?.nom_complet)}
         </h1>
-        <p className="font-corps text-ardoise text-sm mt-0.5">Prêt pour ta session ?</p>
+        <p className="font-corps text-ardoise text-sm mt-0.5 capitalize">
+          {new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
+        </p>
       </div>
 
       {utilisateur && utilisateur.email_verifie === false && (
@@ -65,14 +68,14 @@ export default function DashboardCandidat() {
 
       <div className="flex gap-3">
         <div className="flex-1 bg-white border border-encre-100 rounded-xl px-4 py-3 flex items-center gap-2">
-          <span className="text-2xl">🔥</span>
+          <Flame size={22} className="text-or shrink-0" />
           <div>
             <p className="font-donnee font-semibold text-encre leading-none">{gami?.serie_jours_consecutifs ?? '—'}</p>
             <p className="font-corps text-xs text-ardoise">jours de suite</p>
           </div>
         </div>
         <div className="flex-1 bg-white border border-encre-100 rounded-xl px-4 py-3 flex items-center gap-2">
-          <span className="text-2xl">⭐</span>
+          <Star size={22} className="text-or shrink-0" />
           <div>
             <p className="font-donnee font-semibold text-encre leading-none">{gami?.xp_total ?? '—'}</p>
             <p className="font-corps text-xs text-ardoise">XP · niveau {gami?.niveau ?? '—'}</p>
@@ -91,20 +94,29 @@ export default function DashboardCandidat() {
 
       {objectif?.jours_restants !== undefined && objectif.jours_restants >= 0 && (
         <Link to="/profil" className="block bg-white border border-encre-100 rounded-xl px-4 py-3">
-          <p className="font-corps text-xs text-ardoise">🎓 Objectif {objectif.niveau_nom}</p>
+          <p className="font-corps text-xs text-ardoise flex items-center gap-1.5">
+            <GraduationCap size={14} className="text-or" />
+            Objectif {objectif.niveau_nom}
+          </p>
           <p className="font-donnee font-semibold text-encre">{objectif.jours_restants} jours restants</p>
         </Link>
       )}
 
       <Link to="/revisions" className="block bg-encre rounded-2xl px-5 py-5 hover:bg-encre-600 transition">
-        <p className="font-corps text-xs text-or font-semibold tracking-wide uppercase">🎯 Objectif du jour</p>
+        <p className="font-corps text-xs text-or font-semibold tracking-wide uppercase flex items-center gap-1.5">
+          <Target size={14} />
+          Objectif du jour
+        </p>
         <p className="font-display font-semibold text-lg text-papier mt-1">
           {dues > 0 ? `${dues} question${dues > 1 ? 's' : ''}` : 'Nouvelles questions'}
         </p>
         <div className="h-2 bg-encre-400 rounded-full overflow-hidden mt-3">
           <div className="h-full bg-or transition-all" style={{ width: `${pourcentageJour}%` }} />
         </div>
-        <p className="font-corps text-sm text-or font-semibold mt-3">Continuer →</p>
+        <p className="font-corps text-sm text-or font-semibold mt-3 flex items-center gap-1">
+          Commencer la révision
+          <ArrowRight size={16} />
+        </p>
       </Link>
 
       <div>
@@ -139,7 +151,10 @@ export default function DashboardCandidat() {
         to="/examens"
         className="block bg-white border border-encre-100 rounded-xl px-5 py-4 hover:border-or transition"
       >
-        <p className="font-display font-semibold text-encre">🔥 Passer un examen blanc</p>
+        <p className="font-display font-semibold text-encre flex items-center gap-2">
+          <FileText size={18} className="text-or" />
+          Passer un examen blanc
+        </p>
         <p className="font-corps text-sm text-ardoise mt-0.5">Teste-toi en conditions réelles →</p>
       </Link>
 
