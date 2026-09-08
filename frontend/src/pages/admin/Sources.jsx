@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api/client';
 
 const LIBELLES_STATUT = {
-  en_cours: 'En attente de traitement',
+  en_cours: 'Traitement en cours',
   traite: 'Traitée',
   echec: 'Échec',
 };
@@ -10,21 +10,52 @@ const LIBELLES_STATUT = {
 export default function Sources() {
   const [matieres, setMatieres] = useState([]);
   const [liste, setListe] = useState(null);
+  const [progression, setProgression] = useState({});
   const [form, setForm] = useState({ type: 'bibliotheque_fondateur', nom_fichier: '', matiere_id: '' });
   const [fichier, setFichier] = useState(null);
   const [creation, setCreation] = useState(false);
   const [traitement, setTraitement] = useState(null);
   const [message, setMessage] = useState('');
   const [erreur, setErreur] = useState('');
+  const intervalles = useRef(new Map());
 
   function rafraichir() {
-    api.get('/sources').then(setListe);
+    api.get('/sources').then((l) => {
+      setListe(l);
+      l.filter((s) => s.statut_traitement === 'en_cours').forEach((s) => suivre(s.id));
+    });
   }
 
   useEffect(() => {
     api.get('/matieres').then(setMatieres);
     rafraichir();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Suit l'avancement d'une source en traitement (polling toutes les 2 s).
+  function suivre(id) {
+    if (intervalles.current.has(id)) return;
+    const intervalle = setInterval(async () => {
+      try {
+        const s = await api.get(`/sources/${id}/statut`);
+        setProgression((p) => ({ ...p, [id]: s }));
+        if (s.statut !== 'en_cours') {
+          clearInterval(intervalle);
+          intervalles.current.delete(id);
+          if (s.statut === 'traite') {
+            setMessage(`${s.nb_questions} question(s) extraite(s) — envoyée(s) en file de validation.`);
+          } else {
+            setErreur(s.message || 'Traitement échoué.');
+          }
+          rafraichir();
+        }
+      } catch {
+        clearInterval(intervalle);
+        intervalles.current.delete(id);
+      }
+    }, 2000);
+    intervalles.current.set(id, intervalle);
+  }
 
   async function creer(e) {
     e.preventDefault();
@@ -52,11 +83,12 @@ export default function Sources() {
     setMessage('');
     setErreur('');
     try {
-      const r = await api.post(`/sources/${id}/traiter`, {});
-      setMessage(`${r.nb_questions} question(s) extraite(s), ${r.nb_doublons || 0} doublon(s) ignoré(s) — envoyée(s) en file de validation.`);
+      await api.post(`/sources/${id}/traiter`, {});
+      setProgression((p) => ({ ...p, [id]: { statut: 'en_cours', etape: 'preparation', message: 'Traitement lancé' } }));
+      suivre(id);
       rafraichir();
     } catch (err) {
-      setErreur(err.message || 'Traitement impossible');
+      setErreur(err.message || 'Lancement impossible');
     } finally {
       setTraitement(null);
     }
@@ -66,9 +98,8 @@ export default function Sources() {
     <div className="p-8">
       <h1 className="font-display font-semibold text-2xl text-encre mb-1">Sources</h1>
       <p className="font-corps text-sm text-ardoise mb-6 max-w-2xl">
-        Dépose un document pour en extraire les questions. Les fichiers .txt, .md, .json et .csv
-        sont traités immédiatement (QCM structurés, sans IA) ; les PDF, Word et Excel nécessiteront
-        le service d'OCR une fois branché.
+        Dépose un document pour en extraire les questions. Le traitement démarre en arrière-plan :
+        tu peux suivre son avancement ci-dessous et continuer à utiliser l'application.
       </p>
 
       {(message || erreur) && (
@@ -104,24 +135,35 @@ export default function Sources() {
       {liste === null ? <p className="font-corps text-ardoise">Chargement...</p> : (
         <div className="space-y-2 max-w-2xl">
           {liste.length === 0 && <p className="font-corps text-ardoise">Aucune source enregistrée.</p>}
-          {liste.map((s) => (
-            <div key={s.id} className="bg-white border border-encre-100 rounded-xl px-4 py-3 flex items-center justify-between">
-              <div>
-                <p className="font-corps font-medium text-encre text-sm">{s.nom_fichier}</p>
-                <p className="font-corps text-xs text-ardoise">
-                  {s.nb_questions_extraites} question(s) extraite(s) · {LIBELLES_STATUT[s.statut_traitement] || s.statut_traitement}
-                </p>
+          {liste.map((s) => {
+            const prog = progression[s.id];
+            const enCours = s.statut_traitement === 'en_cours';
+            return (
+              <div key={s.id} className="bg-white border border-encre-100 rounded-xl px-4 py-3 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-corps font-medium text-encre text-sm truncate">{s.nom_fichier}</p>
+                  {enCours ? (
+                    <p className="font-corps text-xs text-or-600 flex items-center gap-2 mt-0.5">
+                      <span className="inline-block w-3 h-3 border-2 border-or border-t-transparent rounded-full animate-spin" />
+                      {prog?.message || 'Traitement en cours…'}
+                    </p>
+                  ) : (
+                    <p className="font-corps text-xs text-ardoise mt-0.5">
+                      {s.nb_questions_extraites} question(s) extraite(s) · {LIBELLES_STATUT[s.statut_traitement] || s.statut_traitement}
+                    </p>
+                  )}
+                </div>
+                {s.statut_traitement !== 'traite' && s.statut_traitement !== 'en_cours' && (
+                  <button
+                    onClick={() => traiter(s.id)} disabled={traitement === s.id}
+                    className="bg-or text-encre font-corps text-xs font-semibold rounded-lg px-3 py-1.5 disabled:opacity-60 shrink-0"
+                  >
+                    {traitement === s.id ? 'Lancement...' : s.statut_traitement === 'echec' ? 'Relancer' : 'Traiter'}
+                  </button>
+                )}
               </div>
-              {s.statut_traitement !== 'traite' && (
-                <button
-                  onClick={() => traiter(s.id)} disabled={traitement === s.id}
-                  className="bg-or text-encre font-corps text-xs font-semibold rounded-lg px-3 py-1.5 disabled:opacity-60"
-                >
-                  {traitement === s.id ? 'Traitement...' : 'Traiter'}
-                </button>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

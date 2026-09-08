@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const router = express.Router();
 const { listerSources, creerSource, modifierSource } = require('../controllers/sources.controller');
 const { authRequis, adminRequis } = require('../middleware/auth');
-const { traiter } = require('../controllers/import.controller');
+const { traiter, statutSource } = require('../controllers/import.controller');
 const dossierUploads = path.join(process.cwd(), 'uploads');
 
 fs.mkdirSync(dossierUploads, { recursive: true });
@@ -54,6 +54,7 @@ router.get('/', listerSources);
 router.post('/', creerSource);
 router.post('/upload', upload.single('fichier'), creerSource);
 router.post('/:id/traiter', traiter);
+router.get('/:id/statut', statutSource);
 router.patch('/:id', modifierSource);
 
 // Erreurs d'upload (fichier trop lourd, format refusé) en réponse propre.

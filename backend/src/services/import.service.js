@@ -30,7 +30,11 @@ async function resoudreRattachement(src) {
 // Traite une source : extraction du texte, parsing structuré (sans IA),
 // repli sur l'IA si le format n'est pas reconnu, puis insertion des
 // questions en file de validation.
-async function traiterSource(sourceId) {
+//
+// onProgression(etape, message) est appelé à chaque étape pour alimenter
+// le suivi côté client. En cas d'échec, le statut de la source passe à
+// 'echec' en base.
+async function traiterSource(sourceId, onProgression = () => {}) {
   const source = await pool.query('SELECT * FROM sources WHERE id = $1', [sourceId]);
   if (source.rows.length === 0) {
     return { ok: false, statut: 404, erreur: 'Source introuvable' };
@@ -40,65 +44,79 @@ async function traiterSource(sourceId) {
     return { ok: false, statut: 409, erreur: 'Cette source a déjà été traitée.' };
   }
 
-  const rattachement = await resoudreRattachement(src);
-  if (rattachement.erreur) {
-    return { ok: false, statut: 400, erreur: rattachement.erreur };
-  }
+  const marquerEchec = () =>
+    pool.query("UPDATE sources SET statut_traitement = 'echec' WHERE id = $1", [sourceId]);
 
-  const extraction = await extraireTexte(src.chemin_stockage);
-  if (!extraction.texte) {
-    return { ok: false, statut: 422, erreur: extraction.erreur };
-  }
-
-  // 1) Extraction structurée déterministe — sans IA, sans coût.
-  let questions = parserQuestions(extraction.texte);
-  let modele = 'import-structure';
-
-  // 2) Repli sur l'IA si le format n'est pas reconnu.
-  if (questions.length === 0) {
-    const extraites = await extraireQuestionsIA(extraction.texte, {
-      matiere_id: rattachement.matiereId,
-      sous_theme_id: rattachement.sousThemeId,
-    });
-    if (extraites === null) {
-      return {
-        ok: false,
-        statut: 422,
-        erreur: "Aucune question détectée dans ce fichier, et aucun fournisseur IA n'est configuré pour une extraction non structurée.",
-      };
-    }
-    questions = extraites;
-    modele = 'ia:anthropic';
-  }
-
-  if (questions.length === 0) {
-    return { ok: false, statut: 422, erreur: 'Aucune question détectée dans ce fichier.' };
-  }
-
-  const client = await pool.connect();
   try {
-    await client.query('BEGIN');
-    const { uniques, doublons } = await filtrerDoublons(client, questions, rattachement.matiereId);
-    await enregistrerQuestions(client, uniques, {
-      niveauId: rattachement.niveauId,
-      matiereId: rattachement.matiereId,
-      sousThemeId: rattachement.sousThemeId,
-      origine: 'import_ia',
-      sourceId,
-      modele,
-      typeTraitement: 'import',
-    });
-    await client.query(
-      'UPDATE sources SET statut_traitement = $1, nb_questions_extraites = $2 WHERE id = $3',
-      ['traite', uniques.length, sourceId]
-    );
-    await client.query('COMMIT');
-    return { ok: true, nb: uniques.length, nb_doublons: doublons.length, modele };
+    const rattachement = await resoudreRattachement(src);
+    if (rattachement.erreur) {
+      await marquerEchec();
+      return { ok: false, statut: 400, erreur: rattachement.erreur };
+    }
+
+    onProgression('extraction', 'Extraction du texte du document…');
+    const extraction = await extraireTexte(src.chemin_stockage);
+    if (!extraction.texte) {
+      await marquerEchec();
+      return { ok: false, statut: 422, erreur: extraction.erreur };
+    }
+
+    onProgression('parsing', 'Analyse du contenu et détection des questions…');
+    let questions = parserQuestions(extraction.texte);
+    let modele = 'import-structure';
+
+    if (questions.length === 0) {
+      onProgression('ia', 'Format non structuré — extraction par IA…');
+      const extraites = await extraireQuestionsIA(extraction.texte, {
+        matiere_id: rattachement.matiereId,
+        sous_theme_id: rattachement.sousThemeId,
+      });
+      if (extraites === null) {
+        await marquerEchec();
+        return {
+          ok: false,
+          statut: 422,
+          erreur: "Aucune question détectée dans ce fichier, et aucun fournisseur IA n'est configuré pour une extraction non structurée.",
+        };
+      }
+      questions = extraites;
+      modele = 'ia:anthropic';
+    }
+
+    if (questions.length === 0) {
+      await marquerEchec();
+      return { ok: false, statut: 422, erreur: 'Aucune question détectée dans ce fichier.' };
+    }
+
+    onProgression('enregistrement', 'Dédoublonnage et enregistrement…');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { uniques, doublons } = await filtrerDoublons(client, questions, rattachement.matiereId);
+      await enregistrerQuestions(client, uniques, {
+        niveauId: rattachement.niveauId,
+        matiereId: rattachement.matiereId,
+        sousThemeId: rattachement.sousThemeId,
+        origine: 'import_ia',
+        sourceId,
+        modele,
+        typeTraitement: 'import',
+      });
+      await client.query(
+        'UPDATE sources SET statut_traitement = $1, nb_questions_extraites = $2 WHERE id = $3',
+        ['traite', uniques.length, sourceId]
+      );
+      await client.query('COMMIT');
+      return { ok: true, nb: uniques.length, nb_doublons: doublons.length, modele };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
   } catch (err) {
-    await client.query('ROLLBACK');
+    await marquerEchec().catch(() => {});
     throw err;
-  } finally {
-    client.release();
   }
 }
 
