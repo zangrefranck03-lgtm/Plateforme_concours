@@ -11,6 +11,9 @@ const dossierUploads = path.join(process.cwd(), 'uploads');
 
 fs.mkdirSync(dossierUploads, { recursive: true });
 
+// Taille maximale d'un document importé (Mo), ajustable via .env (UPLOAD_MAX_MO).
+const MAX_MO = Number(process.env.UPLOAD_MAX_MO || 100);
+
 const upload = multer({
   storage: multer.diskStorage({
     destination: dossierUploads,
@@ -19,7 +22,7 @@ const upload = multer({
       callback(null, `${crypto.randomUUID()}${extension}`);
     }
   }),
-  limits: { fileSize: 25 * 1024 * 1024 },
+  limits: { fileSize: MAX_MO * 1024 * 1024 },
   fileFilter: (req, file, callback) => {
     const extensionsAutorisees = new Set(['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.txt', '.md', '.json', '.csv']);
     const mimesAutorises = new Set([
@@ -52,5 +55,16 @@ router.post('/', creerSource);
 router.post('/upload', upload.single('fichier'), creerSource);
 router.post('/:id/traiter', traiter);
 router.patch('/:id', modifierSource);
+
+// Erreurs d'upload (fichier trop lourd, format refusé) en réponse propre.
+router.use((err, req, res, next) => {
+  if (err && err.code === 'LIMIT_FILE_SIZE') {
+    return res.status(413).json({ erreur: `Fichier trop volumineux. Taille maximale autorisée : ${MAX_MO} Mo.` });
+  }
+  if (err) {
+    return res.status(400).json({ erreur: err.message || 'Fichier invalide.' });
+  }
+  next();
+});
 
 module.exports = router;
