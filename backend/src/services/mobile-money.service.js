@@ -1,4 +1,4 @@
-// Abstraction des passerelles Mobile Money (Orange, Moov, Telecel, Coris).
+// Abstraction des passerelles Mobile Money (Orange, Moov, Telecel, Wave, Coris).
 //
 // Aucun opérateur n'est branché par défaut : initierPaiement() renvoie
 // null tant que les identifiants d'un opérateur ne sont pas configurés
@@ -8,7 +8,7 @@
 const PREFIXES = {
   orange_money: 'ORANGE_MONEY',
   moov_money: 'MOOV_MONEY',
-  mtn_money: 'MTN_MONEY',
+  wave_money: 'WAVE_MONEY',
   telecel_money: 'TELECEL_MONEY',
   coris_money: 'CORIS_MONEY',
 };
