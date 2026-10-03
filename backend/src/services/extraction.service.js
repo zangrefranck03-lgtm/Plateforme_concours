@@ -1,6 +1,6 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { ocriser } = require('./ocr.service');
+const { ocriser, creerWorkerOcr, reconnaitreAvecWorker } = require('./ocr.service');
 
 // Formats lus nativement, sans dépendance externe.
 const EXTENSIONS_TEXTE = new Set(['.txt', '.md', '.json', '.csv']);
@@ -20,19 +20,26 @@ function charger(module) {
   }
 }
 
-async function extrairePdf(chemin) {
-  const pdfParse = charger('pdf-parse');
-  if (!pdfParse) {
+async function extrairePdf(chemin, onProgression = () => {}) {
+  const pdfModule = charger('pdf-parse');
+  const PDFParse = pdfModule?.PDFParse;
+  if (!PDFParse) {
     return { texte: null, erreur: "Bibliothèque 'pdf-parse' absente. Lancez `npm install` dans backend/." };
   }
 
   let texteNatif = '';
   let erreurNative = null;
+  let parser;
   try {
-    const donnees = await pdfParse(await fs.readFile(chemin));
-    texteNatif = String(donnees.text || '').trim();
+    parser = new PDFParse({ data: await fs.readFile(chemin) });
+    const donnees = await parser.getText();
+    texteNatif = String(donnees.text || '')
+      .replace(/--\s*\d+\s+of\s+\d+\s*--/gi, '')
+      .trim();
   } catch (err) {
     erreurNative = err;
+  } finally {
+    if (parser && typeof parser.destroy === 'function') await parser.destroy();
   }
 
   const seuilConfigure = Number(process.env.OCR_PDF_TEXT_THRESHOLD || 80);
@@ -63,20 +70,32 @@ async function extrairePdf(chemin) {
     };
   }
 
-  const pagesConfigure = Number(process.env.OCR_PDF_MAX_PAGES || 100);
-  const pagesMax = Number.isFinite(pagesConfigure) ? Math.max(1, pagesConfigure) : 100;
+  const pagesConfigure = Number(process.env.OCR_PDF_MAX_PAGES || 500);
+  const pagesMax = Number.isFinite(pagesConfigure) ? Math.max(1, pagesConfigure) : 500;
   const pages = [];
+  const pagesTotal = Math.min(Number(document.length) || pagesMax, pagesMax);
+  const worker = await creerWorkerOcr(configOcr);
+  const debutOcr = Date.now();
 
   try {
     let numeroPage = 0;
     for await (const image of document) {
       if (numeroPage >= pagesMax) break;
       numeroPage += 1;
-      const textePage = await ocriser(image);
+      const textePage = await reconnaitreAvecWorker(worker, image);
       if (textePage) pages.push(`[Page ${numeroPage}]\n${textePage}`);
+      const secondesEcoulees = Math.max((Date.now() - debutOcr) / 1000, 0.1);
+      const estimation = Math.ceil((secondesEcoulees / numeroPage) * Math.max(pagesTotal - numeroPage, 0));
+      onProgression('ocr', `OCR page ${numeroPage}/${pagesTotal}`, {
+        page: numeroPage,
+        total: pagesTotal,
+        pourcentage: Math.min(100, Math.round((numeroPage / pagesTotal) * 10000) / 100),
+        estimationSecondes: estimation,
+      });
     }
   } finally {
     if (typeof document.destroy === 'function') document.destroy();
+    if (worker && typeof worker.terminate === 'function') await worker.terminate().catch(() => {});
   }
 
   const texteOcr = pages.join('\n\n').trim();
@@ -123,7 +142,7 @@ async function extraireXlsx(chemin) {
 
 // Extrait le texte brut d'un fichier stocké localement.
 // Renvoie { texte } en cas de succès, { texte: null, erreur } sinon.
-async function extraireTexte(chemin) {
+async function extraireTexte(chemin, onProgression = () => {}) {
   if (!chemin) {
     return { texte: null, erreur: 'Aucun fichier associé à cette source.' };
   }
@@ -137,7 +156,7 @@ async function extraireTexte(chemin) {
     }
   }
 
-  if (extension === '.pdf') return extrairePdf(chemin);
+  if (extension === '.pdf') return extrairePdf(chemin, onProgression);
   if (extension === '.docx') return extraireDocx(chemin);
   if (extension === '.xlsx') return extraireXlsx(chemin);
 

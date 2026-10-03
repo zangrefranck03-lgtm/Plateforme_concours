@@ -14,27 +14,47 @@ async function traiter(req, res) {
     }
     const statutActuel = source.rows[0].statut_traitement;
 
-    // Bloque uniquement si une tâche est réellement active en mémoire
-    // (permet de relancer une source restée 'en_cours' après redémarrage).
-    if (statutActuel === 'en_cours' && travaux.statut(id)) {
-      return res.status(409).json({ erreur: 'Traitement déjà en cours' });
-    }
     if (statutActuel === 'traite') {
       return res.status(409).json({ erreur: 'Cette source a déjà été traitée.' });
     }
 
-    await pool.query("UPDATE sources SET statut_traitement = 'en_cours' WHERE id = $1", [id]);
+    const delaiVerrouConfigure = Number(process.env.IMPORT_LOCK_TIMEOUT_MINUTES || 30);
+    const delaiVerrou = Number.isFinite(delaiVerrouConfigure) && delaiVerrouConfigure > 0
+      ? delaiVerrouConfigure
+      : 30;
+    const prise = await pool.query(
+      `UPDATE sources SET statut_traitement = 'en_cours', pages_traitees = 0,
+       progression_pct = 0, estimation_secondes = NULL,
+       etape_traitement = 'preparation', message_traitement = 'Traitement lancé',
+       traitement_demarre_le = now(), traitement_maj_le = now()
+       WHERE id = $1
+         AND (statut_traitement <> 'en_cours'
+              OR traitement_demarre_le IS NULL
+              OR traitement_demarre_le < now() - ($2 * INTERVAL '1 minute'))
+       RETURNING id`,
+      [id, delaiVerrou]
+    );
+    if (prise.rows.length === 0) {
+      return res.status(409).json({ erreur: 'Ce fichier est déjà en cours de traitement.' });
+    }
     travaux.demarrer(id);
 
     (async () => {
-      const resultat = await traiterSource(id, (etape, message) => travaux.mettreAJour(id, etape, message));
+      const resultat = await traiterSource(id, (etape, message, details) => {
+        travaux.mettreAJour(id, etape, message, details);
+      });
       if (resultat.ok) {
         travaux.terminer(id, { statut: 'traite', nbQuestions: resultat.nb, nbDoublons: resultat.nb_doublons });
       } else {
         travaux.terminer(id, { statut: 'echec', erreur: resultat.erreur });
       }
-    })().catch((err) => {
+    })().catch(async (err) => {
       console.error('Erreur lors du traitement de la source :', err);
+      await pool.query(
+        `UPDATE sources SET statut_traitement = 'echec', etape_traitement = 'termine',
+         message_traitement = $1, traitement_maj_le = now() WHERE id = $2`,
+        ['Erreur serveur', id]
+      ).catch(() => {});
       travaux.terminer(id, { statut: 'echec', erreur: 'Erreur serveur' });
     });
 
@@ -50,7 +70,9 @@ async function statutSource(req, res) {
   try {
     const { id } = req.params;
     const source = await pool.query(
-      'SELECT statut_traitement, nb_questions_extraites FROM sources WHERE id = $1',
+      `SELECT statut_traitement, nb_questions_extraites, pages_total, pages_traitees,
+          progression_pct, estimation_secondes, etape_traitement, message_traitement
+       FROM sources WHERE id = $1`,
       [id]
     );
     if (source.rows.length === 0) {
@@ -60,8 +82,12 @@ async function statutSource(req, res) {
     res.json({
       statut: source.rows[0].statut_traitement,
       nb_questions: source.rows[0].nb_questions_extraites,
-      etape: progression?.etape || null,
-      message: progression?.message || null,
+      page: source.rows[0].pages_traitees,
+      total_pages: source.rows[0].pages_total,
+      pourcentage: Number(source.rows[0].progression_pct || 0),
+      estimation_secondes: source.rows[0].estimation_secondes,
+      etape: source.rows[0].etape_traitement || progression?.etape || null,
+      message: source.rows[0].message_traitement || progression?.message || null,
     });
   } catch (err) {
     console.error('Erreur lors de la lecture du statut :', err);

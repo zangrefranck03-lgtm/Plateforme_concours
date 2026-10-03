@@ -34,6 +34,7 @@ async function filtrerDoublons(client, questions, matiereId) {
     if (index.has(cle)) {
       doublons.push({ enonce: q.enonce, question_existante_id: index.get(cle) });
     } else {
+      index.set(cle, null);
       uniques.push(q);
     }
   }

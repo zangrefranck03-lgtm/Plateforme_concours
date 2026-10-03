@@ -40,23 +40,8 @@ async function ocriser(chemin) {
   if (config.fournisseur === 'tesseract') {
     let worker;
     try {
-      const { createWorker } = require('tesseract.js');
-      const langue = config.langues.join('+');
-      worker = await createWorker(langue);
-
-      // `tessedit_pageseg_mode` est le paramètre réel de Tesseract qui
-      // influence l'analyse des scans et des pages d'examen. L'activer
-      // explicitement évite d'avoir un OCR trop faible sur les documents
-      // francophones avec plusieurs blocs de texte.
-      if (typeof worker.setParameters === 'function') {
-        await worker.setParameters({
-          tessedit_pageseg_mode: String(config.psm),
-        });
-      }
-
-      const { data } = await worker.recognize(chemin);
-      const texte = (data?.text || '').replace(/\r/g, '').trim();
-      return texte || null;
+      worker = await creerWorkerOcr(config);
+      return await reconnaitreAvecWorker(worker, chemin);
     } catch (err) {
       console.error('Erreur OCR tesseract :', err);
       return null;
@@ -72,4 +57,26 @@ async function ocriser(chemin) {
   return null;
 }
 
-module.exports = { ocriser, fournisseurConfigure, parseLangues };
+async function creerWorkerOcr(config = fournisseurConfigure()) {
+  if (!config || config.fournisseur !== 'tesseract') return null;
+  const { createWorker } = require('tesseract.js');
+  const worker = await createWorker(config.langues.join('+'));
+  if (typeof worker.setParameters === 'function') {
+    await worker.setParameters({ tessedit_pageseg_mode: String(config.psm) });
+  }
+  return worker;
+}
+
+async function reconnaitreAvecWorker(worker, entree) {
+  const { data } = await worker.recognize(entree);
+  const texte = (data?.text || '').replace(/\r/g, '').trim();
+  return texte || null;
+}
+
+module.exports = {
+  ocriser,
+  fournisseurConfigure,
+  parseLangues,
+  creerWorkerOcr,
+  reconnaitreAvecWorker,
+};

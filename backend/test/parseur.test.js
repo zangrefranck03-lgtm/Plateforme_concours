@@ -49,6 +49,16 @@ test('parse un CSV avec en-tête', () => {
   assert.equal(questions[0].reponse_correcte, 'A');
 });
 
+test('parse un CSV avec une virgule dans une cellule entre guillemets', () => {
+  const csv = 'enonce,A,B,reponse,explication\n"Quelle ville, au Burkina Faso, est la capitale ?",Ouagadougou,Bobo-Dioulasso,A,"La capitale politique est Ouagadougou."\n';
+  const questions = parserQuestions(csv);
+
+  assert.equal(questions.length, 1);
+  assert.equal(questions[0].enonce, 'Quelle ville, au Burkina Faso, est la capitale ?');
+  assert.equal(questions[0].choix.A, 'Ouagadougou');
+  assert.equal(questions[0].explication, 'La capitale politique est Ouagadougou.');
+});
+
 test('détecte une réponse multiple via lettres séparées par des virgules', () => {
   const json = JSON.stringify([{ enonce: 'Q', reponse_correcte: 'A,C' }]);
   assert.equal(parserQuestions(json)[0].type_reponse, 'multiple');
@@ -59,6 +69,19 @@ test('ne traite pas une phrase à virgules comme une réponse multiple', () => {
   const q = parserQuestions(json)[0];
   assert.equal(q.type_reponse, 'unique');
   assert.equal(q.reponse_correcte, 'La paix, la guerre');
+});
+
+test('rejette une réponse QCM absente des choix', () => {
+  const json = JSON.stringify([{ enonce: 'Q', choix: { A: 'Oui', B: 'Non' }, reponse_correcte: 'C' }]);
+  assert.deepEqual(parserQuestions(json), []);
+});
+
+test('normalise les réponses multiples répétées et borne la confiance', () => {
+  const json = JSON.stringify([{ enonce: 'Q', choix: { A: 'Oui', B: 'Non' }, reponse_correcte: 'A,A', score_confiance: 4 }]);
+  const q = parserQuestions(json)[0];
+  assert.equal(q.type_reponse, 'unique');
+  assert.equal(q.reponse_correcte, 'A');
+  assert.equal(q.score_confiance, 1);
 });
 
 test('un texte vide ne produit aucune question', () => {

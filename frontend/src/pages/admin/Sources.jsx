@@ -19,6 +19,13 @@ export default function Sources() {
   const [erreur, setErreur] = useState('');
   const intervalles = useRef(new Map());
 
+  function formatDuree(secondes) {
+    if (!Number.isFinite(Number(secondes)) || Number(secondes) <= 0) return 'Estimation en cours…';
+    const minutes = Math.floor(Number(secondes) / 60);
+    const reste = Math.round(Number(secondes) % 60);
+    return minutes > 0 ? `Environ ${minutes} min ${reste} s restantes` : `Environ ${reste} s restantes`;
+  }
+
   function rafraichir() {
     api.get('/sources').then((l) => {
       setListe(l);
@@ -32,7 +39,7 @@ export default function Sources() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Suit l'avancement d'une source en traitement (polling toutes les 2 s).
+  // Suit l'avancement d'une source en traitement sans saturer l'API.
   function suivre(id) {
     if (intervalles.current.has(id)) return;
     const intervalle = setInterval(async () => {
@@ -53,9 +60,14 @@ export default function Sources() {
         clearInterval(intervalle);
         intervalles.current.delete(id);
       }
-    }, 2000);
+    }, 10000);
     intervalles.current.set(id, intervalle);
   }
+
+  useEffect(() => () => {
+    for (const intervalle of intervalles.current.values()) clearInterval(intervalle);
+    intervalles.current.clear();
+  }, []);
 
   async function creer(e) {
     e.preventDefault();
@@ -94,6 +106,18 @@ export default function Sources() {
     }
   }
 
+  async function associerMatiere(id, matiereId) {
+    if (!matiereId) return;
+    setErreur('');
+    try {
+      await api.patch(`/sources/${id}`, { matiere_id: Number(matiereId) });
+      setMessage('Matière associée. Tu peux maintenant relancer le traitement.');
+      rafraichir();
+    } catch (err) {
+      setErreur(err.message || 'Association impossible');
+    }
+  }
+
   return (
     <div className="p-8">
       <h1 className="font-display font-semibold text-2xl text-encre mb-1">Sources</h1>
@@ -112,9 +136,11 @@ export default function Sources() {
         <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.md,.json,.csv"
           onChange={(e) => setFichier(e.target.files?.[0] || null)}
           className="w-full border border-encre-100 rounded-lg px-3 py-2 font-corps text-sm" />
-        <input placeholder="Nom du fichier si aucun fichier n'est joint" required={!fichier} value={form.nom_fichier}
-          onChange={(e) => setForm((f) => ({ ...f, nom_fichier: e.target.value }))}
-          className="w-full border border-encre-100 rounded-lg px-3 py-2 font-corps text-sm" />
+        {!fichier && (
+          <input placeholder="Nom du fichier si aucun fichier n'est joint" required value={form.nom_fichier}
+            onChange={(e) => setForm((f) => ({ ...f, nom_fichier: e.target.value }))}
+            className="w-full border border-encre-100 rounded-lg px-3 py-2 font-corps text-sm" />
+        )}
         <div className="grid grid-cols-2 gap-3">
           <select value={form.type} onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}
             className="border border-encre-100 rounded-lg px-3 py-2 font-corps text-sm">
@@ -140,13 +166,30 @@ export default function Sources() {
             const enCours = s.statut_traitement === 'en_cours';
             return (
               <div key={s.id} className="bg-white border border-encre-100 rounded-xl px-4 py-3 flex items-center justify-between gap-3">
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="font-corps font-medium text-encre text-sm truncate">{s.nom_fichier}</p>
+                  {!s.matiere_id && s.statut_traitement !== 'traite' && (
+                    <select defaultValue="" onChange={(e) => associerMatiere(s.id, e.target.value)} className="mt-2 max-w-xs border border-encre-100 rounded-lg px-2 py-1.5 font-corps text-xs">
+                      <option value="">Associer une matière pour traiter</option>
+                      {matieres.map((m) => <option key={m.id} value={m.id}>{m.nom}</option>)}
+                    </select>
+                  )}
                   {enCours ? (
-                    <p className="font-corps text-xs text-or-600 flex items-center gap-2 mt-0.5">
-                      <span className="inline-block w-3 h-3 border-2 border-or border-t-transparent rounded-full animate-spin" />
-                      {prog?.message || 'Traitement en cours…'}
-                    </p>
+                    <div className="mt-2 min-w-[280px]">
+                      <div className="flex items-center justify-between gap-3 font-corps text-xs text-or-600">
+                        <span className="flex items-center gap-2">
+                          <span className="inline-block w-3 h-3 border-2 border-or border-t-transparent rounded-full animate-spin" />
+                          {prog?.message || 'Traitement en cours…'}
+                        </span>
+                        <span>{prog?.pourcentage || 0}%</span>
+                      </div>
+                      <div className="mt-1 h-2 overflow-hidden rounded-full bg-encre-100" role="progressbar" aria-valuenow={prog?.pourcentage || 0} aria-valuemin="0" aria-valuemax="100">
+                        <div className="h-full rounded-full bg-or transition-all duration-500" style={{ width: `${Math.min(100, Math.max(0, prog?.pourcentage || 0))}%` }} />
+                      </div>
+                      <p className="mt-1 font-corps text-[11px] text-ardoise">
+                        {prog?.page && prog?.total_pages ? `Page ${prog.page}/${prog.total_pages} · ` : ''}{formatDuree(prog?.estimation_secondes)}
+                      </p>
+                    </div>
                   ) : (
                     <p className="font-corps text-xs text-ardoise mt-0.5">
                       {s.nb_questions_extraites} question(s) extraite(s) · {LIBELLES_STATUT[s.statut_traitement] || s.statut_traitement}

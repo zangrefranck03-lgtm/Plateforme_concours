@@ -66,9 +66,9 @@ async function creerSource(req, res) {
 async function modifierSource(req, res) {
   try {
     const { id } = req.params;
-    const { statut_traitement, nb_questions_extraites } = req.body;
-    if (statut_traitement === undefined && nb_questions_extraites === undefined) {
-      return res.status(400).json({ erreur: 'Rien à modifier : statut_traitement ou nb_questions_extraites requis' });
+    const { statut_traitement, nb_questions_extraites, matiere_id, sous_theme_cible_id } = req.body;
+    if (statut_traitement === undefined && nb_questions_extraites === undefined && matiere_id === undefined && sous_theme_cible_id === undefined) {
+      return res.status(400).json({ erreur: 'Rien à modifier : matière, sous-thème, statut ou nombre de questions requis' });
     }
 
     const sets = [];
@@ -80,6 +80,14 @@ async function modifierSource(req, res) {
     if (nb_questions_extraites !== undefined) {
       params.push(nb_questions_extraites);
       sets.push(`nb_questions_extraites = $${params.length}`);
+    }
+    if (matiere_id !== undefined) {
+      params.push(matiere_id || null);
+      sets.push(`matiere_id = $${params.length}`);
+    }
+    if (sous_theme_cible_id !== undefined) {
+      params.push(sous_theme_cible_id || null);
+      sets.push(`sous_theme_cible_id = $${params.length}`);
     }
     params.push(id);
 

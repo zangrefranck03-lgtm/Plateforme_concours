@@ -17,9 +17,11 @@ try {
   console.error('Dossier uploads indisponible :', err.message);
 }
 
-// Taille maximale d'un document importé (Mo), ajustable via .env (UPLOAD_MAX_MO).
-const maxMoConfigure = Number(process.env.UPLOAD_MAX_MO || 100);
-const MAX_MO = Number.isFinite(maxMoConfigure) && maxMoConfigure > 0 ? maxMoConfigure : 100;
+// Les fichiers sont écrits directement sur disque par Multer : un gros PDF
+// n'est donc pas conservé en mémoire pendant son transfert. La limite reste
+// configurable pour s'adapter au stockage disponible sur l'environnement.
+const maxMoConfigure = Number(process.env.UPLOAD_MAX_MO || 500);
+const MAX_MO = Number.isFinite(maxMoConfigure) && maxMoConfigure > 0 ? maxMoConfigure : 500;
 
 const upload = multer({
   storage: multer.diskStorage({

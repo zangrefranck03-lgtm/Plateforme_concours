@@ -13,11 +13,12 @@ function demarrer(sourceId) {
   });
 }
 
-function mettreAJour(sourceId, etape, message) {
+function mettreAJour(sourceId, etape, message, details = {}) {
   const travail = travaux.get(sourceId);
   if (travail) {
     travail.etape = etape;
     travail.message = message;
+    Object.assign(travail, details);
   }
 }
 

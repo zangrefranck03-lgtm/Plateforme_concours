@@ -18,11 +18,18 @@
 //
 // Chaque question produite est prête à être insérée en file de validation.
 
+const { parse: parseCSV } = require('csv-parse/sync');
+
 const DIFFICULTES = new Set(['facile', 'moyen', 'difficile']);
 
 function normaliserDifficulte(valeur) {
   const v = String(valeur || '').trim().toLowerCase();
   return DIFFICULTES.has(v) ? v : 'moyen';
+}
+
+function normaliserConfiance(valeur) {
+  if (typeof valeur !== 'number' || !Number.isFinite(valeur)) return 1;
+  return Math.min(1, Math.max(0, valeur));
 }
 
 // Normalise un objet "brouillon" en question exploitable par la banque.
@@ -32,10 +39,9 @@ function construireQuestion({ enonce, choix, reponse_correcte, explication, diff
   const reponse = String(reponse_correcte || '').trim();
   if (!enonceNettoye || !reponse) return null;
 
-  const morceaux = reponse.split(',').map((m) => m.trim()).filter(Boolean);
+  const morceaux = [...new Set(reponse.split(',').map((m) => m.trim()).filter(Boolean))];
   const toutesDesLettres = morceaux.every((m) => /^[A-Ha-h]$/.test(m));
-  const typeReponse = morceaux.length > 1 && toutesDesLettres ? 'multiple' : 'unique';
-  const reponseFinale = toutesDesLettres ? morceaux.map((m) => m.toUpperCase()).join(',') : reponse;
+  const reponsesNormalisees = toutesDesLettres ? morceaux.map((m) => m.toUpperCase()) : morceaux;
 
   let choixNormalise = null;
   if (choix && typeof choix === 'object' && !Array.isArray(choix)) {
@@ -46,6 +52,13 @@ function construireQuestion({ enonce, choix, reponse_correcte, explication, diff
     }
     if (Object.keys(choixNormalise).length === 0) choixNormalise = null;
   }
+
+  if (choixNormalise && toutesDesLettres && reponsesNormalisees.some((lettre) => !choixNormalise[lettre])) {
+    return null;
+  }
+
+  const typeReponse = reponsesNormalisees.length > 1 && toutesDesLettres ? 'multiple' : 'unique';
+  const reponseFinale = toutesDesLettres ? reponsesNormalisees.join(',') : reponse;
 
   const typeQuestion = typeof type_question === 'string' && type_question.trim()
     ? type_question.trim().toLowerCase()
@@ -59,7 +72,7 @@ function construireQuestion({ enonce, choix, reponse_correcte, explication, diff
     explication: explication ? String(explication).trim() : null,
     difficulte: normaliserDifficulte(difficulte),
     type_question: typeQuestion,
-    score_confiance: typeof score_confiance === 'number' ? score_confiance : 1,
+    score_confiance: normaliserConfiance(score_confiance),
   };
 }
 
@@ -112,11 +125,23 @@ function parserTexteBlocs(texte) {
 }
 
 function parserCSV(texte) {
-  const lignes = texte.split(/\r?\n/).filter((l) => l.trim());
+  const premiereLigne = texte.split(/\r?\n/, 1)[0] || '';
+  const delimiteur = premiereLigne.includes(';') ? ';' : ',';
+  let lignes;
+  try {
+    lignes = parseCSV(texte, {
+      delimiter: delimiteur,
+      bom: true,
+      relax_column_count: true,
+      skip_empty_lines: true,
+      trim: true,
+    });
+  } catch {
+    return [];
+  }
   if (lignes.length < 2) return [];
 
-  const delimiteur = lignes[0].includes(';') ? ';' : ',';
-  const entetes = lignes[0].split(delimiteur).map((h) => h.trim().toLowerCase());
+  const entetes = lignes[0].map((h) => String(h).trim().toLowerCase());
   const indexDe = (noms) => entetes.findIndex((h) => noms.includes(h));
 
   const iEnonce = indexDe(['enonce', 'question']);
@@ -129,8 +154,7 @@ function parserCSV(texte) {
   if (iEnonce < 0 || iReponse < 0) return [];
 
   const questions = [];
-  for (const ligne of lignes.slice(1)) {
-    const cellules = ligne.split(delimiteur).map((c) => c.trim());
+  for (const cellules of lignes.slice(1)) {
     const choix = {};
     lettres.forEach((l, idx) => {
       const i = iChoix[idx];

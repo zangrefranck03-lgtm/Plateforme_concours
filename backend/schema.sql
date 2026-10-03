@@ -154,6 +154,14 @@ CREATE TABLE sources (
     sous_theme_cible_id INTEGER REFERENCES sous_themes(id) ON DELETE SET NULL,  -- pour génération ciblée
     statut_traitement   statut_traitement_source NOT NULL DEFAULT 'en_cours',
     nb_questions_extraites INTEGER NOT NULL DEFAULT 0,
+    pages_total         INTEGER,
+    pages_traitees      INTEGER NOT NULL DEFAULT 0,
+    progression_pct     NUMERIC(5,2) NOT NULL DEFAULT 0,
+    estimation_secondes INTEGER,
+    etape_traitement    VARCHAR(40),
+    message_traitement  TEXT,
+    traitement_demarre_le TIMESTAMPTZ,
+    traitement_maj_le   TIMESTAMPTZ,
     date_import         TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
