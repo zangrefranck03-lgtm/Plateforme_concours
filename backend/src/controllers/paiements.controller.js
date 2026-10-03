@@ -65,11 +65,13 @@ async function creerPaiement(req, res) {
        VALUES ($1, $2, $3, $4, $5, 'en_attente') RETURNING *`,
       [abonnement_id, abo.rows[0].montant, moyen_paiement, telephoneNormalise, resultatOperateur?.reference_transaction || null]
     );
+
+    const noteSansPasserelle = "Paiement enregistré en attente. Aucune passerelle Mobile Money n'est encore branchée — confirmation manuelle nécessaire pour le moment.";
+    const notePasseePourTraitement = "Paiement transmis à la passerelle Mobile Money — en attente de confirmation.";
+
     res.status(201).json({
       paiement: result.rows[0],
-      note: resultatOperateur
-        ? "Paiement transmis à l'opérateur Mobile Money — en attente de confirmation."
-        : "Paiement enregistré en attente. Aucune passerelle Mobile Money n'est encore branchée — confirmation manuelle nécessaire pour le moment.",
+      note: resultatOperateur ? notePasseePourTraitement : noteSansPasserelle,
     });
   } catch (err) {
     console.error('Erreur lors de la création du paiement :', err);

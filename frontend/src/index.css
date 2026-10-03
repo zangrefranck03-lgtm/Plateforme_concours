@@ -1,12 +1,37 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Work+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Work+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color: #1d2940;
+  background-color: #faf6ef;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   margin: 0;
-  background-color: #FAF6EF;
+  background:
+    radial-gradient(circle at top left, rgba(255, 201, 103, 0.18), transparent 30%),
+    radial-gradient(circle at bottom right, rgba(101, 162, 255, 0.12), transparent 25%),
+    #faf6ef;
+  color: #1d2940;
+  font-family: 'Work Sans', sans-serif;
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+button,
+input,
+select {
+  font: inherit;
 }
 
 /* Le sceau : anneau de progression stylisé façon cachet officiel,
