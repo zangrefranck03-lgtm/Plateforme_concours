@@ -25,8 +25,64 @@ async function extrairePdf(chemin) {
   if (!pdfParse) {
     return { texte: null, erreur: "Bibliothèque 'pdf-parse' absente. Lancez `npm install` dans backend/." };
   }
-  const donnees = await pdfParse(await fs.readFile(chemin));
-  return { texte: donnees.text };
+
+  let texteNatif = '';
+  let erreurNative = null;
+  try {
+    const donnees = await pdfParse(await fs.readFile(chemin));
+    texteNatif = String(donnees.text || '').trim();
+  } catch (err) {
+    erreurNative = err;
+  }
+
+  const seuilConfigure = Number(process.env.OCR_PDF_TEXT_THRESHOLD || 80);
+  const seuilOcr = Number.isFinite(seuilConfigure) ? Math.max(0, seuilConfigure) : 80;
+  if (texteNatif.length >= seuilOcr) return { texte: texteNatif };
+
+  const configOcr = require('./ocr.service').fournisseurConfigure();
+  if (!configOcr || configOcr.fournisseur !== 'tesseract') {
+    if (texteNatif) return { texte: texteNatif };
+    return {
+      texte: null,
+      erreur: erreurNative
+        ? `Lecture du PDF impossible : ${erreurNative.message}`
+        : 'PDF sans couche texte exploitable et OCR non configuré.',
+    };
+  }
+
+  let document;
+  try {
+    const convertisseur = await import('pdf-to-img');
+    const scaleConfigure = Number(process.env.OCR_PDF_SCALE || 2);
+    const scale = Number.isFinite(scaleConfigure) ? Math.max(1, scaleConfigure) : 2;
+    document = await convertisseur.pdf(chemin, { scale, format: 'png' });
+  } catch (err) {
+    return {
+      texte: texteNatif || null,
+      erreur: `Rendu des pages PDF impossible pour l'OCR : ${err.message}`,
+    };
+  }
+
+  const pagesConfigure = Number(process.env.OCR_PDF_MAX_PAGES || 100);
+  const pagesMax = Number.isFinite(pagesConfigure) ? Math.max(1, pagesConfigure) : 100;
+  const pages = [];
+
+  try {
+    let numeroPage = 0;
+    for await (const image of document) {
+      if (numeroPage >= pagesMax) break;
+      numeroPage += 1;
+      const textePage = await ocriser(image);
+      if (textePage) pages.push(`[Page ${numeroPage}]\n${textePage}`);
+    }
+  } finally {
+    if (typeof document.destroy === 'function') document.destroy();
+  }
+
+  const texteOcr = pages.join('\n\n').trim();
+  if (texteOcr) return { texte: [texteNatif, texteOcr].filter(Boolean).join('\n\n') };
+  if (texteNatif) return { texte: texteNatif };
+  return { texte: null, erreur: 'Aucun texte n’a pu être extrait du PDF, y compris par OCR.' };
 }
 
 async function extraireDocx(chemin) {
@@ -95,4 +151,4 @@ async function extraireTexte(chemin) {
   };
 }
 
-module.exports = { extraireTexte, extensionFichier };
+module.exports = { extraireTexte, extensionFichier, extrairePdf };
