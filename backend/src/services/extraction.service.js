@@ -62,7 +62,11 @@ async function extrairePdf(chemin, onProgression = () => {}) {
     const convertisseur = await import('pdf-to-img');
     const scaleConfigure = Number(process.env.OCR_PDF_SCALE || 2);
     const scale = Number.isFinite(scaleConfigure) ? Math.max(1, scaleConfigure) : 2;
-    document = await convertisseur.pdf(chemin, { scale, format: 'png' });
+    document = await convertisseur.pdf(chemin, {
+      scale,
+      format: 'png',
+      docInitParams: { disableWorker: true },
+    });
   } catch (err) {
     return {
       texte: texteNatif || null,

@@ -16,6 +16,7 @@ dist-ssr/
 # Logs
 *.log
 npm-debug.log*
+*.traineddata
 
 # Éditeurs / OS
 .vscode/*
