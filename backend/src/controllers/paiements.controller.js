@@ -83,12 +83,15 @@ async function creerPaiement(req, res) {
 // À terme, remplacé par un webhook opérateur authentifié par signature.
 // Active l'abonnement associé si le paiement est confirmé.
 async function confirmerPaiement(req, res) {
-  const client = await pool.connect();
+  let client;
+  let transactionActive = false;
   try {
+    client = await pool.connect();
     const { id } = req.params;
     const { reference_transaction } = req.body;
 
     await client.query('BEGIN');
+    transactionActive = true;
 
     const paiement = await client.query(
       `SELECT p.*, a.formule, a.utilisateur_id
@@ -98,10 +101,12 @@ async function confirmerPaiement(req, res) {
     );
     if (paiement.rows.length === 0) {
       await client.query('ROLLBACK');
+      transactionActive = false;
       return res.status(404).json({ erreur: 'Paiement introuvable' });
     }
     if (paiement.rows[0].statut !== 'en_attente') {
       await client.query('ROLLBACK');
+      transactionActive = false;
       return res.status(409).json({ erreur: `Paiement déjà au statut '${paiement.rows[0].statut}'` });
     }
 
@@ -119,13 +124,16 @@ async function confirmerPaiement(req, res) {
     );
 
     await client.query('COMMIT');
+    transactionActive = false;
     res.json({ message: 'Paiement confirmé, abonnement activé' });
   } catch (err) {
-    await client.query('ROLLBACK');
+    if (client && transactionActive) {
+      await client.query('ROLLBACK').catch(() => {});
+    }
     console.error('Erreur lors de la confirmation du paiement :', err);
     res.status(500).json({ erreur: 'Erreur serveur' });
   } finally {
-    client.release();
+    if (client) client.release();
   }
 }
 
@@ -170,9 +178,12 @@ async function traiterWebhook(req, res) {
     return res.status(400).json({ erreur: 'Evenement de paiement incomplet' });
   }
 
-  const client = await pool.connect();
+  let client;
+  let transactionActive = false;
   try {
+    client = await pool.connect();
     await client.query('BEGIN');
+    transactionActive = true;
     const paiement = await client.query(
       `SELECT p.*, a.formule FROM paiements p
        JOIN abonnements a ON a.id = p.abonnement_id
@@ -181,15 +192,18 @@ async function traiterWebhook(req, res) {
     );
     if (paiement.rows.length === 0) {
       await client.query('ROLLBACK');
+      transactionActive = false;
       return res.status(404).json({ erreur: 'Paiement introuvable' });
     }
     const actuel = paiement.rows[0];
     if (actuel.statut !== 'en_attente') {
       await client.query('COMMIT');
+      transactionActive = false;
       return res.json({ message: 'Evenement deja traite' });
     }
     if (statut === 'reussi' && Number(montant) !== Number(actuel.montant)) {
       await client.query('ROLLBACK');
+      transactionActive = false;
       return res.status(400).json({ erreur: 'Montant de paiement incoherent' });
     }
 
@@ -207,13 +221,16 @@ async function traiterWebhook(req, res) {
       );
     }
     await client.query('COMMIT');
+    transactionActive = false;
     return res.json({ message: 'Evenement de paiement traite' });
   } catch (error) {
-    await client.query('ROLLBACK');
+    if (client && transactionActive) {
+      await client.query('ROLLBACK').catch(() => {});
+    }
     console.error('Erreur webhook paiement :', error);
     return res.status(500).json({ erreur: 'Erreur serveur' });
   } finally {
-    client.release();
+    if (client) client.release();
   }
 }
 

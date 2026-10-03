@@ -9,14 +9,24 @@ const { authRequis, adminRequis } = require('../middleware/auth');
 const { traiter, statutSource } = require('../controllers/import.controller');
 const dossierUploads = path.join(process.cwd(), 'uploads');
 
-fs.mkdirSync(dossierUploads, { recursive: true });
+let erreurStockage = null;
+try {
+  fs.mkdirSync(dossierUploads, { recursive: true });
+} catch (err) {
+  erreurStockage = err;
+  console.error('Dossier uploads indisponible :', err.message);
+}
 
 // Taille maximale d'un document importé (Mo), ajustable via .env (UPLOAD_MAX_MO).
-const MAX_MO = Number(process.env.UPLOAD_MAX_MO || 100);
+const maxMoConfigure = Number(process.env.UPLOAD_MAX_MO || 100);
+const MAX_MO = Number.isFinite(maxMoConfigure) && maxMoConfigure > 0 ? maxMoConfigure : 100;
 
 const upload = multer({
   storage: multer.diskStorage({
-    destination: dossierUploads,
+    destination: (req, file, callback) => {
+      if (erreurStockage) return callback(erreurStockage);
+      return callback(null, dossierUploads);
+    },
     filename: (req, file, callback) => {
       const extension = path.extname(file.originalname).toLowerCase();
       callback(null, `${crypto.randomUUID()}${extension}`);

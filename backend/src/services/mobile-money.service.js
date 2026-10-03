@@ -31,7 +31,18 @@ function operateurConfigure(moyen) {
 }
 
 async function requestJson(url, options = {}) {
-  const response = await fetch(url, options);
+  const timeoutMs = Number(process.env.PAYMENT_HTTP_TIMEOUT_MS || 15000);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), Number.isFinite(timeoutMs) ? Math.max(1000, timeoutMs) : 15000);
+  let response;
+  try {
+    response = await fetch(url, { ...options, signal: controller.signal });
+  } catch (err) {
+    if (err.name === 'AbortError') throw new Error('Délai dépassé lors de l’appel à la passerelle Mobile Money');
+    throw err;
+  } finally {
+    clearTimeout(timeout);
+  }
   let payload = null;
   try {
     payload = await response.json();

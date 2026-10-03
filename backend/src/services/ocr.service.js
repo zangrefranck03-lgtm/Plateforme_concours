@@ -38,10 +38,11 @@ async function ocriser(chemin) {
   if (!config) return null;
 
   if (config.fournisseur === 'tesseract') {
+    let worker;
     try {
       const { createWorker } = require('tesseract.js');
       const langue = config.langues.join('+');
-      const worker = await createWorker(langue);
+      worker = await createWorker(langue);
 
       // `tessedit_pageseg_mode` est le paramètre réel de Tesseract qui
       // influence l'analyse des scans et des pages d'examen. L'activer
@@ -54,12 +55,15 @@ async function ocriser(chemin) {
       }
 
       const { data } = await worker.recognize(chemin);
-      await worker.terminate();
       const texte = (data?.text || '').replace(/\r/g, '').trim();
       return texte || null;
     } catch (err) {
       console.error('Erreur OCR tesseract :', err);
       return null;
+    } finally {
+      if (worker && typeof worker.terminate === 'function') {
+        await worker.terminate().catch(() => {});
+      }
     }
   }
 

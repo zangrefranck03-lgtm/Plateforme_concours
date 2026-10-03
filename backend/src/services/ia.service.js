@@ -17,20 +17,32 @@ function fournisseurConfigure() {
 }
 
 async function appelerAnthropic(systeme, utilisateur) {
-  const reponse = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-api-key': process.env.ANTHROPIC_API_KEY,
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model: process.env.IA_MODELE || 'claude-haiku-4-5-20251001',
-      max_tokens: 4000,
-      system: systeme,
-      messages: [{ role: 'user', content: utilisateur }],
-    }),
-  });
+  const timeoutMs = Number(process.env.IA_HTTP_TIMEOUT_MS || 30000);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), Number.isFinite(timeoutMs) ? Math.max(1000, timeoutMs) : 30000);
+  let reponse;
+  try {
+    reponse = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': process.env.ANTHROPIC_API_KEY,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify({
+        model: process.env.IA_MODELE || 'claude-haiku-4-5-20251001',
+        max_tokens: 4000,
+        system: systeme,
+        messages: [{ role: 'user', content: utilisateur }],
+      }),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err.name === 'AbortError') throw new Error('Délai dépassé lors de l’appel au fournisseur IA');
+    throw err;
+  } finally {
+    clearTimeout(timeout);
+  }
   if (!reponse.ok) {
     const detail = await reponse.text().catch(() => '');
     throw new Error(`Fournisseur IA : ${reponse.status} ${detail}`);

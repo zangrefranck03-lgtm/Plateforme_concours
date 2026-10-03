@@ -8,8 +8,10 @@ const { verifierEtAttribuerBadges } = require('../utils/badges');
 // les questions SANS la réponse correcte (elle serait sinon visible dans
 // le réseau avant même que le candidat ait répondu).
 async function demarrerExamen(req, res) {
-  const client = await pool.connect();
+  let client;
+  let transactionActive = false;
   try {
+    client = await pool.connect();
     const { niveau_id, matiere_id, concours_id, bareme } = req.body;
     const nbQuestions = parseInt(req.body.nb_questions, 10) || 20;
 
@@ -33,6 +35,7 @@ async function demarrerExamen(req, res) {
     params.push(nbQuestions);
 
     await client.query('BEGIN');
+    transactionActive = true;
 
     const questions = await client.query(
       `SELECT id, enonce, choix, type_question_id, difficulte, type_reponse
@@ -45,6 +48,7 @@ async function demarrerExamen(req, res) {
 
     if (questions.rows.length === 0) {
       await client.query('ROLLBACK');
+      transactionActive = false;
       return res.status(404).json({ erreur: 'Aucune question validée ne correspond à ces critères' });
     }
 
@@ -64,6 +68,7 @@ async function demarrerExamen(req, res) {
     }
 
     await client.query('COMMIT');
+    transactionActive = false;
 
     res.status(201).json({
       examen: examen.rows[0],
@@ -74,11 +79,13 @@ async function demarrerExamen(req, res) {
       })),
     });
   } catch (err) {
-    await client.query('ROLLBACK');
+    if (client && transactionActive) {
+      await client.query('ROLLBACK').catch(() => {});
+    }
     console.error('Erreur lors du démarrage de l\'examen :', err);
     res.status(500).json({ erreur: 'Erreur serveur' });
   } finally {
-    client.release();
+    if (client) client.release();
   }
 }
 
@@ -138,22 +145,28 @@ async function repondre(req, res) {
 // POST /api/examens/:id/terminer — calcule la note et enregistre chaque
 // réponse dans tentatives_questions (alimente la répétition espacée).
 async function terminerExamen(req, res) {
-  const client = await pool.connect();
+  let client;
+  let transactionActive = false;
   try {
+    client = await pool.connect();
     const { id } = req.params;
     await client.query('BEGIN');
+    transactionActive = true;
 
     const check = await verifierProprietaireVerrouille(client, id, req.user.id);
     if (!check.existe) {
       await client.query('ROLLBACK');
+      transactionActive = false;
       return res.status(404).json({ erreur: 'Examen introuvable' });
     }
     if (!check.estProprietaire) {
       await client.query('ROLLBACK');
+      transactionActive = false;
       return res.status(403).json({ erreur: 'Cet examen ne vous appartient pas' });
     }
     if (check.examen.statut !== 'en_cours') {
       await client.query('ROLLBACK');
+      transactionActive = false;
       return res.status(409).json({ erreur: 'Cet examen est déjà terminé' });
     }
 
@@ -197,16 +210,24 @@ async function terminerExamen(req, res) {
     );
 
     await client.query('COMMIT');
+    transactionActive = false;
 
-    const nouveauxBadges = await verifierEtAttribuerBadges(req.user.id);
+    let nouveauxBadges = [];
+    try {
+      nouveauxBadges = await verifierEtAttribuerBadges(req.user.id);
+    } catch (badgeError) {
+      console.error('Erreur lors de l\'attribution des badges :', badgeError);
+    }
 
     res.json({ ...examen.rows[0], nouveaux_badges: nouveauxBadges });
   } catch (err) {
-    await client.query('ROLLBACK');
+    if (client && transactionActive) {
+      await client.query('ROLLBACK').catch(() => {});
+    }
     console.error('Erreur lors de la finalisation de l\'examen :', err);
     res.status(500).json({ erreur: 'Erreur serveur' });
   } finally {
-    client.release();
+    if (client) client.release();
   }
 }
 

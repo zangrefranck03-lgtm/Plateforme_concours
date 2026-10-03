@@ -2,6 +2,7 @@ const pool = require('../config/db');
 const { extraireTexte } = require('../services/extraction.service');
 const { genererQuestionsIA } = require('../services/ia.service');
 const { enregistrerQuestions } = require('../services/questions.service');
+const { filtrerDoublons } = require('../services/doublons.service');
 
 // GET /api/generation/lacunes — sous-thèmes classés par couverture
 // croissante (les moins couverts en premier), pour cibler la génération.
