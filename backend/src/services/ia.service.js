@@ -129,7 +129,8 @@ function extraireJSON(texte) {
 }
 
 const SCHEMA_JSON = 'un tableau JSON d\'objets { enonce, choix, reponse_correcte, explication, difficulte, type_question } ' +
-  'où choix vaut null hors QCM, reponse_correcte est "A" (ou "A,C" si plusieurs), ' +
+  'où choix est un objet obligatoire {"A":"...","B":"..."} pour tout QCM, et vaut null uniquement hors QCM, ' +
+  'reponse_correcte est "A" (ou "A,C" si plusieurs), ' +
   'difficulte vaut "facile"|"moyen"|"difficile", et type_question vaut ' +
   '"qcm"|"suite_logique"|"vocabulaire"|"calcul"|"dissertation_courte".';
 
@@ -140,7 +141,8 @@ async function extraireQuestionsIA(texte, contexte = {}) {
   if (!fournisseur) return null;
 
   const systeme = 'Tu es un assistant pédagogique qui extrait des questions d\'examen depuis un document. ' +
-    'Réponds UNIQUEMENT par ' + SCHEMA_JSON + ' N\'invente jamais de contenu absent du document.';
+    'Réponds UNIQUEMENT par ' + SCHEMA_JSON + '. Pour chaque QCM, recopie tous les choix lisibles dans le document et la bonne réponse ; si la réponse ou les choix sont illisibles, ignore la question. ' +
+    'N\'invente jamais de contenu absent du document.';
   const utilisateur = `Document :\n\n${limiterDocument(texte)}\n\n` +
     `Contexte fourni : ${JSON.stringify(contexte)}\n\n` +
     'Extrais toutes les questions du document au format demandé.';
