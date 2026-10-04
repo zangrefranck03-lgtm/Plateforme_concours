@@ -21,7 +21,7 @@ CREATE TYPE statut_question AS ENUM ('en_attente', 'validee', 'modifiee', 'rejet
 
 CREATE TYPE type_source AS ENUM ('bibliotheque_fondateur', 'cours_complementaire');
 
-CREATE TYPE statut_traitement_source AS ENUM ('en_cours', 'traite', 'echec');
+CREATE TYPE statut_traitement_source AS ENUM ('a_traiter', 'en_cours', 'traite', 'echec');
 
 CREATE TYPE formule_abonnement AS ENUM ('mensuel', 'trimestriel', 'annuel');
 
@@ -152,7 +152,7 @@ CREATE TABLE sources (
     fondateur_id        UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
     matiere_id          INTEGER REFERENCES matieres(id) ON DELETE SET NULL,
     sous_theme_cible_id INTEGER REFERENCES sous_themes(id) ON DELETE SET NULL,  -- pour génération ciblée
-    statut_traitement   statut_traitement_source NOT NULL DEFAULT 'en_cours',
+    statut_traitement   statut_traitement_source NOT NULL DEFAULT 'a_traiter',
     nb_questions_extraites INTEGER NOT NULL DEFAULT 0,
     pages_total         INTEGER,
     pages_traitees      INTEGER NOT NULL DEFAULT 0,

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api/client';
 
 const LIBELLES_STATUT = {
+  a_traiter: 'À traiter',
   en_cours: 'Traitement en cours',
   traite: 'Traitée',
   echec: 'Échec',
@@ -192,7 +193,9 @@ export default function Sources() {
                     </div>
                   ) : (
                     <p className="font-corps text-xs text-ardoise mt-0.5">
-                      {s.nb_questions_extraites} question(s) extraite(s) · {LIBELLES_STATUT[s.statut_traitement] || s.statut_traitement}
+                      {s.statut_traitement === 'a_traiter'
+                        ? 'À traiter — associe une matière puis clique « Traiter ».'
+                        : `${s.nb_questions_extraites} question(s) extraite(s) · ${LIBELLES_STATUT[s.statut_traitement] || s.statut_traitement}`}
                     </p>
                   )}
                 </div>
