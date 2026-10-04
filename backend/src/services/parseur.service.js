@@ -124,6 +124,51 @@ function parserTexteBlocs(texte) {
   return questions;
 }
 
+function parserQcmNumerotes(texte) {
+  const brouillons = [];
+  const corriges = new Map();
+  let courant = null;
+
+  const finaliser = () => {
+    if (!courant) return;
+    if (!courant.reponse_correcte && corriges.has(courant.numero)) {
+      courant.reponse_correcte = corriges.get(courant.numero);
+    }
+    brouillons.push(courant);
+    courant = null;
+  };
+
+  for (const ligneBrute of String(texte).split(/\r?\n/)) {
+    const ligne = ligneBrute.trim();
+    if (!ligne) continue;
+
+    const debutQuestion = /^(?:question\s*)?(\d{1,5})\s*[-.) :]\s*(.+)$/i.exec(ligne);
+    const ligneCorrige = /^(?:question\s*)?(\d{1,5})\s*[-.) :]\s*([A-Ha-h](?:\s*[,/]\s*[A-Ha-h])*)\s*$/i.exec(ligne);
+    const choix = /^(?:\(?)([A-Ha-h])(?:\)|[.:;-])\s*(.+)$/.exec(ligne);
+    const reponse = /^(?:r[eé]ponse|bonne\s+r[eé]ponse|corrig[eé]|r)\s*[:.)-]\s*(.+)$/i.exec(ligne);
+
+    if (ligneCorrige) {
+      corriges.set(ligneCorrige[1], ligneCorrige[2].replace(/[\s/]+/g, ','));
+    } else if (debutQuestion) {
+      finaliser();
+      courant = {
+        numero: debutQuestion[1],
+        enonce: debutQuestion[2],
+        choix: {},
+        reponse_correcte: null,
+      };
+    } else if (courant && choix) {
+      courant.choix[choix[1].toUpperCase()] = choix[2].trim();
+    } else if (courant && reponse) {
+      courant.reponse_correcte = reponse[1].trim();
+    } else if (courant && !courant.reponse_correcte && Object.keys(courant.choix).length === 0) {
+      courant.enonce += ` ${ligne}`;
+    }
+  }
+  finaliser();
+  return brouillons.map((brouillon) => construireQuestion(brouillon)).filter(Boolean);
+}
+
 function parserCSV(texte) {
   const premiereLigne = texte.split(/\r?\n/, 1)[0] || '';
   const delimiteur = premiereLigne.includes(';') ? ';' : ',';
@@ -188,7 +233,9 @@ function parserQuestions(texte) {
     return parserCSV(contenu);
   }
 
+  const qcmNumerotes = parserQcmNumerotes(contenu);
+  if (qcmNumerotes.length) return qcmNumerotes;
   return parserTexteBlocs(contenu);
 }
 
-module.exports = { parserQuestions, construireQuestion };
+module.exports = { parserQuestions, construireQuestion, parserQcmNumerotes };

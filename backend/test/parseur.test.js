@@ -84,6 +84,78 @@ test('normalise les réponses multiples répétées et borne la confiance', () =
   assert.equal(q.score_confiance, 1);
 });
 
+test('parse les QCM numérotés avec choix minuscules et réponse explicite', () => {
+  const texte = [
+    '421- Quelle est la capitale du Burkina Faso ?',
+    'a) Ouagadougou',
+    'b) Bobo-Dioulasso',
+    'c) Banfora',
+    'd) Koudougou',
+    'Réponse : a',
+    '',
+    '422. Quel est le fleuve permanent du Burkina Faso ?',
+    'A. Mouhoun',
+    'B. Nakambé',
+    'C. Nazinon',
+    'D. Kou',
+    'Bonne réponse: A',
+  ].join('\n');
+
+  const questions = parserQuestions(texte);
+  assert.equal(questions.length, 2);
+  assert.equal(questions[0].choix.A, 'Ouagadougou');
+  assert.equal(questions[0].reponse_correcte, 'A');
+  assert.equal(questions[1].choix.A, 'Mouhoun');
+});
+
+test('parse la variante Question numéro et corrigé', () => {
+  const texte = [
+    'Question 12 : Quel est le point culminant ?',
+    '(A) Tenakourou',
+    '(B) Nahouri',
+    '(C) Bérégadougou',
+    '(D) Gobnangou',
+    'Corrigé - A',
+  ].join('\n');
+
+  const question = parserQuestions(texte)[0];
+  assert.equal(question.enonce, 'Quel est le point culminant ?');
+  assert.equal(question.reponse_correcte, 'A');
+  assert.equal(question.choix.D, 'Gobnangou');
+});
+
+test('associe un corrigé séparé aux questions numérotées', () => {
+  const texte = [
+    '421- Quelle est la capitale du Burkina Faso ?',
+    'a) Ouagadougou',
+    'b) Bobo-Dioulasso',
+    'c) Banfora',
+    'd) Koudougou',
+    '',
+    'CORRIGE',
+    '421 - A',
+  ].join('\n');
+
+  const question = parserQuestions(texte)[0];
+  assert.equal(question.reponse_correcte, 'A');
+  assert.equal(question.choix.A, 'Ouagadougou');
+});
+
+test('associe les réponses multiples d’un corrigé séparé', () => {
+  const texte = [
+    '12) Quelles villes sont au Burkina Faso ?',
+    'A. Ouagadougou',
+    'B. Bamako',
+    'C. Bobo-Dioulasso',
+    'D. Niamey',
+    '12) A/C',
+  ].join('\n');
+
+  const question = parserQuestions(texte)[0];
+  assert.equal(question.type_reponse, 'multiple');
+  assert.equal(question.reponse_correcte, 'A,C');
+});
+
 test('un texte vide ne produit aucune question', () => {
   assert.deepEqual(parserQuestions('   '), []);
 });
