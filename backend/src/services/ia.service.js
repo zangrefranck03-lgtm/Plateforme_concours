@@ -8,6 +8,7 @@
 // reste donc nul (principe directeur : l'IA n'intervient qu'à la
 // construction/enrichissement de la banque, jamais en révision).
 const { construireQuestion } = require('./parseur.service');
+const { normaliserEnonce } = require('./doublons.service');
 
 function fournisseurConfigure() {
   if (process.env.IA_PROVIDER === 'anthropic' && process.env.ANTHROPIC_API_KEY) {
@@ -134,25 +135,78 @@ const SCHEMA_JSON = 'un tableau JSON d\'objets { enonce, choix, reponse_correcte
   'difficulte vaut "facile"|"moyen"|"difficile", et type_question vaut ' +
   '"qcm"|"suite_logique"|"vocabulaire"|"calcul"|"dissertation_courte".';
 
+// Découpe un long document en morceaux respectant les fins de ligne, pour
+// rester sous la fenêtre de contexte du modèle et traiter les PDF OCR
+// volumineux sans tronquer le contenu.
+function decouperDocument(texte) {
+  const contenu = String(texte || '').trim();
+  const tailleConfig = Number(process.env.IA_CHUNK_CHARS || 40000);
+  const taille = Number.isFinite(tailleConfig) && tailleConfig > 1000 ? tailleConfig : 40000;
+  if (contenu.length <= taille) return [contenu];
+
+  const blocs = contenu.split(/\n+/).filter((b) => b.trim());
+  const morceaux = [];
+  let courant = '';
+  for (const bloc of blocs) {
+    if (courant && (courant + '\n' + bloc).length > taille) {
+      morceaux.push(courant);
+      courant = bloc;
+    } else {
+      courant = courant ? `${courant}\n${bloc}` : bloc;
+    }
+  }
+  if (courant.trim()) morceaux.push(courant);
+  return morceaux;
+}
+
 // Extraction de questions depuis un texte non structuré (format libre).
-// Renvoie null si aucun fournisseur n'est configuré, sinon un tableau.
-async function extraireQuestionsIA(texte, contexte = {}) {
+// Renvoie null si aucun fournisseur n'est configuré, sinon
+// { questions: [...], fournisseur: 'anthropic' | 'deepseek' }.
+// Les documents longs sont traités par morceaux puis fusionnés (les
+// doublons entre morceaux sont retirés).
+async function extraireQuestionsIA(texte, contexte = {}, onProgression = () => {}) {
   const fournisseur = fournisseurConfigure();
   if (!fournisseur) return null;
 
   const systeme = 'Tu es un assistant pédagogique qui extrait des questions d\'examen depuis un document. ' +
     'Réponds UNIQUEMENT par ' + SCHEMA_JSON + '. Pour chaque QCM, recopie tous les choix lisibles dans le document et la bonne réponse ; si la réponse ou les choix sont illisibles, ignore la question. ' +
     'N\'invente jamais de contenu absent du document.';
-  const utilisateur = `Document :\n\n${limiterDocument(texte)}\n\n` +
-    `Contexte fourni : ${JSON.stringify(contexte)}\n\n` +
-    'Extrais toutes les questions du document au format demandé.';
 
-  const brut = fournisseur === 'deepseek'
-    ? await appelerDeepSeek(systeme, utilisateur)
-    : await appelerAnthropic(systeme, utilisateur);
-  const json = extraireJSON(brut);
-  if (!Array.isArray(json)) return [];
-  return json.map((item) => construireQuestion(item)).filter(Boolean);
+  const morceaux = decouperDocument(texte);
+  const questions = [];
+  const vues = new Set();
+
+  for (let index = 0; index < morceaux.length; index += 1) {
+    onProgression(
+      'ia',
+      morceaux.length > 1
+        ? `Extraction par IA — partie ${index + 1}/${morceaux.length}…`
+        : 'Extraction par IA…',
+      morceaux.length > 1 ? { pourcentage: Math.round((index / morceaux.length) * 100) } : {}
+    );
+
+    const utilisateur = `Document (partie ${index + 1}/${morceaux.length}) :\n\n${morceaux[index]}\n\n` +
+      `Contexte fourni : ${JSON.stringify(contexte)}\n\n` +
+      'Extrais toutes les questions de cette partie au format demandé.';
+
+    const brut = fournisseur === 'deepseek'
+      ? await appelerDeepSeek(systeme, utilisateur)
+      : await appelerAnthropic(systeme, utilisateur);
+    const json = extraireJSON(brut);
+    if (!Array.isArray(json)) continue;
+
+    for (const item of json) {
+      const question = construireQuestion(item);
+      if (!question) continue;
+      const cle = normaliserEnonce(question.enonce);
+      if (cle && !vues.has(cle)) {
+        vues.add(cle);
+        questions.push(question);
+      }
+    }
+  }
+
+  return { questions, fournisseur };
 }
 
 // Génération de questions ancrée sur une source de cours.

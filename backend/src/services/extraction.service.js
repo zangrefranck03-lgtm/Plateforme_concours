@@ -28,6 +28,7 @@ async function extrairePdf(chemin, onProgression = () => {}) {
   }
 
   let texteNatif = '';
+  let nbPages = 0;
   let erreurNative = null;
   let parser;
   try {
@@ -36,15 +37,25 @@ async function extrairePdf(chemin, onProgression = () => {}) {
     texteNatif = String(donnees.text || '')
       .replace(/--\s*\d+\s+of\s+\d+\s*--/gi, '')
       .trim();
+    nbPages = Number(donnees.numpages ?? donnees.numPages) || 0;
   } catch (err) {
     erreurNative = err;
   } finally {
     if (parser && typeof parser.destroy === 'function') await parser.destroy();
   }
 
-  const seuilConfigure = Number(process.env.OCR_PDF_TEXT_THRESHOLD || 80);
-  const seuilOcr = Number.isFinite(seuilConfigure) ? Math.max(0, seuilConfigure) : 80;
-  if (texteNatif.length >= seuilOcr) return { texte: texteNatif };
+  // Un PDF « texte » contient plusieurs centaines de caractères par page ;
+  // un scan n'en a presque aucun (au mieux une page de garde). On décide
+  // donc selon le ratio texte/pages, et non sur un total absolu, pour ne
+  // pas rater les pages scannées d'un document partiellement textuel.
+  const seuilParPage = Number(process.env.OCR_PDF_TEXT_SEUIL_PAR_PAGE || 200);
+  const seuilParPageValide = Number.isFinite(seuilParPage) ? Math.max(0, seuilParPage) : 200;
+  const seuilAbsolu = Number(process.env.OCR_PDF_TEXT_THRESHOLD || 80);
+  const seuilAbsoluValide = Number.isFinite(seuilAbsolu) ? Math.max(0, seuilAbsolu) : 80;
+  const texteNatifSuffisant = nbPages > 0
+    ? texteNatif.length >= nbPages * seuilParPageValide
+    : texteNatif.length >= seuilAbsoluValide;
+  if (texteNatifSuffisant) return { texte: texteNatif };
 
   const configOcr = require('./ocr.service').fournisseurConfigure();
   if (!configOcr || configOcr.fournisseur !== 'tesseract') {

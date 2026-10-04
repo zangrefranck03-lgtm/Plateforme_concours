@@ -57,8 +57,9 @@ async function traiterSource(sourceId, onProgression = () => {}) {
       return { ok: false, statut: 400, erreur: rattachement.erreur };
     }
 
-    onProgression('extraction', 'Extraction du texte du document…');
-    const extraction = await extraireTexte(src.chemin_stockage, async (etape, message, details = {}) => {
+    // Rapporte l'avancement au suivi en mémoire ET aux colonnes de
+    // progression de la source en base.
+    const rapporter = async (etape, message, details = {}) => {
       onProgression(etape, message, details);
       await pool.query(
         `UPDATE sources
@@ -73,7 +74,10 @@ async function traiterSource(sourceId, onProgression = () => {}) {
         [details.total || null, details.page || null, details.pourcentage || null,
           details.estimationSecondes ?? null, etape, message, sourceId]
       );
-    });
+    };
+
+    onProgression('extraction', 'Extraction du texte du document…');
+    const extraction = await extraireTexte(src.chemin_stockage, rapporter);
     if (!extraction.texte) {
       await marquerEchec(extraction.erreur);
       return { ok: false, statut: 422, erreur: extraction.erreur };
@@ -88,7 +92,7 @@ async function traiterSource(sourceId, onProgression = () => {}) {
       const extraites = await extraireQuestionsIA(extraction.texte, {
         matiere_id: rattachement.matiereId,
         sous_theme_id: rattachement.sousThemeId,
-      });
+      }, rapporter);
       if (extraites === null) {
         await marquerEchec("Aucun fournisseur IA n'est configuré pour ce format.");
         return {
@@ -97,8 +101,8 @@ async function traiterSource(sourceId, onProgression = () => {}) {
           erreur: "Aucune question détectée dans ce fichier, et aucun fournisseur IA n'est configuré pour une extraction non structurée.",
         };
       }
-      questions = extraites;
-      modele = 'ia:anthropic';
+      questions = extraites.questions;
+      modele = `ia:${extraites.fournisseur}`;
     }
 
     if (questions.length === 0) {
