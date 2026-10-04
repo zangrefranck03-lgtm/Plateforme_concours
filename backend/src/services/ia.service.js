@@ -130,7 +130,7 @@ function extraireJSON(texte) {
 }
 
 const SCHEMA_JSON = 'un tableau JSON d\'objets { enonce, choix, reponse_correcte, explication, difficulte, type_question } ' +
-  'où choix est un objet obligatoire {"A":"...","B":"..."} pour tout QCM, et vaut null uniquement hors QCM, ' +
+  'où choix est un objet obligatoire {"A":"...","B":"...","C":"...","D":"..."} (4 options) pour tout QCM, et vaut null uniquement hors QCM, ' +
   'reponse_correcte est "A" (ou "A,C" si plusieurs), ' +
   'difficulte vaut "facile"|"moyen"|"difficile", et type_question vaut ' +
   '"qcm"|"suite_logique"|"vocabulaire"|"calcul"|"dissertation_courte".';
@@ -218,7 +218,7 @@ async function genererQuestionsIA(contexte = {}, texteSource = null, nombre = 5)
 
   const systeme = 'Tu es un professeur qui rédige des questions d\'examen factuellement exactes. ' +
     'Réponds UNIQUEMENT par ' + SCHEMA_JSON + ' Les questions doivent être rigoureuses et vérifiables.' +
-    (contexte.type_question ? ` Privilégie le type "${contexte.type_question}".` : '');
+    (contexte.type_question ? ` Génère uniquement des questions de type "${contexte.type_question}".` : '');
 
   const theme = contexte.sous_theme || contexte.matiere || 'non précisé';
   const ancrage = texteSource

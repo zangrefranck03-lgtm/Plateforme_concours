@@ -585,7 +585,7 @@ CROSS JOIN (VALUES
     ('Mathématiques', 'Mathématiques', 8, 2),
     ('Physique-Chimie', 'Physique-Chimie', 6, 3),
     ('SVT', 'SVT', 6, 4),
-    ('Français (Littérature)', 'Français', 6, 5),
+    ('Français', 'Français', 6, 5),
     ('Philosophie', 'Philosophie', 4, 6),
     ('Psychotechnique', 'Psychotechnique', 10, 7)
 ) AS s(nom, matiere_nom, nb, ordre)

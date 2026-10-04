@@ -175,7 +175,7 @@ async function genererConcours(req, res) {
         sous_theme: section.nom,
         matiere_id: section.matiere_id,
         niveau_id: concours.rows[0].niveau_id,
-        type_question: section.nom === 'Psychotechnique' ? 'suite_logique' : undefined,
+        type_question: 'qcm',
       }, null, nb);
       if (resultat === null) {
         return res.status(501).json({ erreur: 'Aucun fournisseur IA configuré. Définissez IA_PROVIDER et la clé associée dans backend/.env.' });
