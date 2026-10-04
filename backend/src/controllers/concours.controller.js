@@ -19,8 +19,18 @@ async function listerConcours(req, res) {
     const whereSql = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
     const result = await pool.query(
-      `SELECT id, nom, organisme, niveau_id, description, actif, date_creation
-       FROM concours ${whereSql} ORDER BY nom`,
+      `SELECT c.id, c.nom, c.organisme, c.niveau_id, c.description, c.actif, c.date_creation,
+              COALESCE(
+                json_agg(json_build_object(
+                  'id', s.id, 'nom', s.nom, 'matiere_id', s.matiere_id,
+                  'nombre_questions', s.nombre_questions, 'ordre', s.ordre
+                ) ORDER BY s.ordre) FILTER (WHERE s.id IS NOT NULL), '[]'
+              ) AS sections
+       FROM concours c
+       LEFT JOIN sections_concours s ON s.concours_id = c.id
+       ${whereSql}
+       GROUP BY c.id
+       ORDER BY c.nom`,
       params
     );
     res.json(result.rows);

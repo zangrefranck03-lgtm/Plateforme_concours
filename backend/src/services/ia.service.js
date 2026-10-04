@@ -210,27 +210,31 @@ async function extraireQuestionsIA(texte, contexte = {}, onProgression = () => {
 }
 
 // Génération de questions ancrée sur une source de cours.
-// Renvoie null si aucun fournisseur n'est configuré, sinon un tableau.
+// Renvoie null si aucun fournisseur n'est configuré, sinon
+// { questions: [...], fournisseur: 'anthropic' | 'deepseek' }.
 async function genererQuestionsIA(contexte = {}, texteSource = null, nombre = 5) {
   const fournisseur = fournisseurConfigure();
   if (!fournisseur) return null;
 
   const systeme = 'Tu es un professeur qui rédige des questions d\'examen factuellement exactes. ' +
-    'Réponds UNIQUEMENT par ' + SCHEMA_JSON + ' Les questions doivent être rigoureuses et vérifiables.';
+    'Réponds UNIQUEMENT par ' + SCHEMA_JSON + ' Les questions doivent être rigoureuses et vérifiables.' +
+    (contexte.type_question ? ` Privilégie le type "${contexte.type_question}".` : '');
 
+  const theme = contexte.sous_theme || contexte.matiere || 'non précisé';
   const ancrage = texteSource
     ? `Ancre chaque question exclusivement sur le contenu suivant :\n\n${limiterDocument(texteSource)}\n\n`
-    : 'Aucune source fournie : appuie-toi sur le programme officiel du sous-thème. ';
+    : `Aucune source fournie : appuie-toi sur le programme officiel de « ${theme} ». `;
 
-  const utilisateur = `Sous-thème : ${contexte.sous_theme || 'non précisé'}.\n` +
-    `Rédige ${nombre} questions de difficulté variée pour ce sous-thème.\n\n${ancrage}`;
+  const utilisateur = `Thème : ${theme}.\n` +
+    `Rédige ${nombre} questions de difficulté variée pour ce thème.\n\n${ancrage}`;
 
   const brut = fournisseur === 'deepseek'
     ? await appelerDeepSeek(systeme, utilisateur)
     : await appelerAnthropic(systeme, utilisateur);
   const json = extraireJSON(brut);
-  if (!Array.isArray(json)) return [];
-  return json.map((item) => construireQuestion(item)).filter(Boolean);
+  if (!Array.isArray(json)) return { questions: [], fournisseur };
+  const questions = json.map((item) => construireQuestion(item)).filter(Boolean);
+  return { questions, fournisseur };
 }
 
 module.exports = { extraireQuestionsIA, genererQuestionsIA, fournisseurConfigure };

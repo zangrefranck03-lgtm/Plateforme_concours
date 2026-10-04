@@ -7,6 +7,8 @@ async function enregistrerQuestions(client, questions, options) {
     niveauId,
     matiereId,
     sousThemeId,
+    concoursId,
+    sessionConcoursId,
     origine,
     sourceId,
     modele,
@@ -24,15 +26,17 @@ async function enregistrerQuestions(client, questions, options) {
 
     const insere = await client.query(
       `INSERT INTO questions
-         (niveau_id, matiere_id, sous_theme_id, type_question_id, difficulte,
+         (niveau_id, matiere_id, sous_theme_id, concours_id, session_concours_id, type_question_id, difficulte,
           enonce, choix, type_reponse, reponse_correcte, explication,
           origine, source_id, score_confiance, statut)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'en_attente')
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'en_attente')
        RETURNING id`,
       [
         niveauId,
         matiereId,
         sousThemeId || null,
+        concoursId || null,
+        sessionConcoursId || null,
         typeQuestionId,
         q.difficulte,
         q.enonce,
