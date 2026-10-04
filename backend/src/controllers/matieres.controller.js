@@ -19,6 +19,24 @@ async function listerMatieres(req, res) {
   }
 }
 
+// GET /api/matieres/sous-themes — tous les sous-thèmes avec leur matière
+// et leur niveau, pour la sélection multi-thèmes en génération IA.
+async function listerTousSousThemes(req, res) {
+  try {
+    const result = await pool.query(
+      `SELECT st.id, st.nom, st.matiere_id, m.nom AS matiere, m.niveau_id, n.code AS niveau
+       FROM sous_themes st
+       JOIN matieres m ON m.id = st.matiere_id
+       JOIN niveaux n ON n.id = m.niveau_id
+       ORDER BY n.ordre, m.ordre, st.ordre`
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error('Erreur lors de la récupération des sous-thèmes :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
 // GET /api/matieres/:id/sous-themes — sous-thèmes d'une matière donnée
 // (invisibles pour le candidat côté interface, utilisés en interne par
 // le moteur de classification et de génération IA)
@@ -79,4 +97,4 @@ async function creerSousTheme(req, res) {
   }
 }
 
-module.exports = { listerMatieres, listerSousThemes, creerMatiere, creerSousTheme };
+module.exports = { listerMatieres, listerTousSousThemes, listerSousThemes, creerMatiere, creerSousTheme };
