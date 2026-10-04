@@ -1,7 +1,7 @@
 const pool = require('../config/db');
 const { extraireTexte } = require('./extraction.service');
-const { parserQuestions } = require('./parseur.service');
-const { extraireQuestionsIA } = require('./ia.service');
+const { parserQuestions, estFormatStructure } = require('./parseur.service');
+const { extraireQuestionsIA, fournisseurConfigure } = require('./ia.service');
 const { enregistrerQuestions } = require('./questions.service');
 const { filtrerDoublons } = require('./doublons.service');
 
@@ -27,8 +27,9 @@ async function resoudreRattachement(src) {
   };
 }
 
-// Traite une source : extraction du texte, parsing structuré (sans IA),
-// repli sur l'IA si le format n'est pas reconnu, puis insertion des
+// Traite une source : extraction du texte (natif ou OCR), puis
+// restructuration — l'IA en priorité pour tout texte non structuré, le
+// parseur déterministe pour JSON/CSV ou en repli — puis insertion des
 // questions en file de validation.
 //
 // onProgression(etape, message) est appelé à chaque étape pour alimenter
@@ -84,25 +85,28 @@ async function traiterSource(sourceId, onProgression = () => {}) {
     }
 
     onProgression('parsing', 'Analyse du contenu et détection des questions…');
-    let questions = parserQuestions(extraction.texte);
+
+    // JSON et CSV sont déjà propres : parsés tels quels (exact et gratuit).
+    // Tout le reste (PDF, OCR, .txt, .md, .docx…) est restructuré par l'IA
+    // quand un fournisseur est configuré, avec repli sur le parseur sinon.
+    let questions = [];
     let modele = 'import-structure';
 
-    if (questions.length === 0) {
-      onProgression('ia', 'Format non structuré — extraction par IA…');
+    if (estFormatStructure(extraction.texte) || !fournisseurConfigure()) {
+      questions = parserQuestions(extraction.texte);
+    } else {
+      onProgression('ia', 'Restructuration du document par IA…');
       const extraites = await extraireQuestionsIA(extraction.texte, {
         matiere_id: rattachement.matiereId,
         sous_theme_id: rattachement.sousThemeId,
       }, rapporter);
-      if (extraites === null) {
-        await marquerEchec("Aucun fournisseur IA n'est configuré pour ce format.");
-        return {
-          ok: false,
-          statut: 422,
-          erreur: "Aucune question détectée dans ce fichier, et aucun fournisseur IA n'est configuré pour une extraction non structurée.",
-        };
+      if (extraites) {
+        questions = extraites.questions;
+        modele = `ia:${extraites.fournisseur}`;
       }
-      questions = extraites.questions;
-      modele = `ia:${extraites.fournisseur}`;
+      if (questions.length === 0) {
+        questions = parserQuestions(extraction.texte);
+      }
     }
 
     if (questions.length === 0) {

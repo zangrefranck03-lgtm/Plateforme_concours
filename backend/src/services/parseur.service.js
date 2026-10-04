@@ -218,6 +218,16 @@ function parserCSV(texte) {
   return questions;
 }
 
+// Vrai uniquement pour les formats exacts et gratuits (JSON, CSV) : ces
+// fichiers n'ont pas besoin d'être restructurés par l'IA.
+function estFormatStructure(texte) {
+  const contenu = String(texte || '').trim();
+  if (!contenu) return false;
+  if (contenu.startsWith('[') || contenu.startsWith('{')) return true;
+  const premiereLigne = contenu.split(/\r?\n/)[0] || '';
+  return (premiereLigne.includes(';') || premiereLigne.includes(',')) && /enonce|question/i.test(premiereLigne);
+}
+
 // Point d'entrée unique : détecte le format puis délègue au bon parseur.
 function parserQuestions(texte) {
   if (!texte || !String(texte).trim()) return [];
@@ -238,4 +248,4 @@ function parserQuestions(texte) {
   return parserTexteBlocs(contenu);
 }
 
-module.exports = { parserQuestions, construireQuestion, parserQcmNumerotes };
+module.exports = { parserQuestions, construireQuestion, parserQcmNumerotes, estFormatStructure };
