@@ -13,6 +13,9 @@ function fournisseurConfigure() {
   if (process.env.IA_PROVIDER === 'anthropic' && process.env.ANTHROPIC_API_KEY) {
     return 'anthropic';
   }
+  if (process.env.IA_PROVIDER === 'deepseek' && process.env.DEEPSEEK_API_KEY) {
+    return 'deepseek';
+  }
   return null;
 }
 
@@ -51,6 +54,52 @@ async function appelerAnthropic(systeme, utilisateur) {
   return (donnees.content?.[0]?.text) || '';
 }
 
+async function appelerDeepSeek(systeme, utilisateur) {
+  const timeoutMs = Number(process.env.IA_HTTP_TIMEOUT_MS || 30000);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), Number.isFinite(timeoutMs) ? Math.max(1000, timeoutMs) : 30000);
+  let reponse;
+  try {
+    reponse = await fetch(process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com/chat/completions', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: process.env.IA_MODELE || 'deepseek-chat',
+        temperature: 0.1,
+        max_tokens: 4000,
+        messages: [
+          { role: 'system', content: systeme },
+          { role: 'user', content: utilisateur },
+        ],
+      }),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err.name === 'AbortError') throw new Error('Délai dépassé lors de l’appel à DeepSeek');
+    throw err;
+  } finally {
+    clearTimeout(timeout);
+  }
+  if (!reponse.ok) {
+    const detail = await reponse.text().catch(() => '');
+    throw new Error(`Fournisseur DeepSeek : ${reponse.status} ${detail}`);
+  }
+  const donnees = await reponse.json();
+  return donnees.choices?.[0]?.message?.content || '';
+}
+
+function limiterDocument(texte) {
+  const limite = Number(process.env.IA_MAX_DOCUMENT_CHARS || 120000);
+  const maxChars = Number.isFinite(limite) && limite > 1000 ? limite : 120000;
+  const contenu = String(texte || '');
+  return contenu.length <= maxChars
+    ? contenu
+    : `${contenu.slice(0, maxChars)}\n\n[Document tronqué pour respecter la limite de contexte.]`;
+}
+
 // Extrait le premier objet/tableau JSON d'une réponse de modèle, même si
 // celle-ci est entourée de texte explicatif ou de blocs de code.
 function extraireJSON(texte) {
@@ -87,15 +136,18 @@ const SCHEMA_JSON = 'un tableau JSON d\'objets { enonce, choix, reponse_correcte
 // Extraction de questions depuis un texte non structuré (format libre).
 // Renvoie null si aucun fournisseur n'est configuré, sinon un tableau.
 async function extraireQuestionsIA(texte, contexte = {}) {
-  if (fournisseurConfigure() !== 'anthropic') return null;
+  const fournisseur = fournisseurConfigure();
+  if (!fournisseur) return null;
 
   const systeme = 'Tu es un assistant pédagogique qui extrait des questions d\'examen depuis un document. ' +
     'Réponds UNIQUEMENT par ' + SCHEMA_JSON + ' N\'invente jamais de contenu absent du document.';
-  const utilisateur = `Document :\n\n${texte}\n\n` +
+  const utilisateur = `Document :\n\n${limiterDocument(texte)}\n\n` +
     `Contexte fourni : ${JSON.stringify(contexte)}\n\n` +
     'Extrais toutes les questions du document au format demandé.';
 
-  const brut = await appelerAnthropic(systeme, utilisateur);
+  const brut = fournisseur === 'deepseek'
+    ? await appelerDeepSeek(systeme, utilisateur)
+    : await appelerAnthropic(systeme, utilisateur);
   const json = extraireJSON(brut);
   if (!Array.isArray(json)) return [];
   return json.map((item) => construireQuestion(item)).filter(Boolean);
@@ -104,19 +156,22 @@ async function extraireQuestionsIA(texte, contexte = {}) {
 // Génération de questions ancrée sur une source de cours.
 // Renvoie null si aucun fournisseur n'est configuré, sinon un tableau.
 async function genererQuestionsIA(contexte = {}, texteSource = null, nombre = 5) {
-  if (fournisseurConfigure() !== 'anthropic') return null;
+  const fournisseur = fournisseurConfigure();
+  if (!fournisseur) return null;
 
   const systeme = 'Tu es un professeur qui rédige des questions d\'examen factuellement exactes. ' +
     'Réponds UNIQUEMENT par ' + SCHEMA_JSON + ' Les questions doivent être rigoureuses et vérifiables.';
 
   const ancrage = texteSource
-    ? `Ancre chaque question exclusivement sur le contenu suivant :\n\n${texteSource}\n\n`
+    ? `Ancre chaque question exclusivement sur le contenu suivant :\n\n${limiterDocument(texteSource)}\n\n`
     : 'Aucune source fournie : appuie-toi sur le programme officiel du sous-thème. ';
 
   const utilisateur = `Sous-thème : ${contexte.sous_theme || 'non précisé'}.\n` +
     `Rédige ${nombre} questions de difficulté variée pour ce sous-thème.\n\n${ancrage}`;
 
-  const brut = await appelerAnthropic(systeme, utilisateur);
+  const brut = fournisseur === 'deepseek'
+    ? await appelerDeepSeek(systeme, utilisateur)
+    : await appelerAnthropic(systeme, utilisateur);
   const json = extraireJSON(brut);
   if (!Array.isArray(json)) return [];
   return json.map((item) => construireQuestion(item)).filter(Boolean);
