@@ -4,6 +4,7 @@ const { parserQuestions, estFormatStructure } = require('./parseur.service');
 const { extraireQuestionsIA, fournisseurConfigure } = require('./ia.service');
 const { enregistrerQuestions } = require('./questions.service');
 const { filtrerDoublons } = require('./doublons.service');
+const { preparerTextePourQuestions } = require('./ciblage-extraction.service');
 
 // Résout le rattachement (matière → niveau, sous-thème) d'une source, en
 // retombant sur le sous-thème cible si la matière directe n'est pas renseignée.
@@ -85,6 +86,14 @@ async function traiterSource(sourceId, onProgression = () => {}) {
     }
 
     onProgression('parsing', 'Analyse du contenu et détection des questions…');
+    const ciblage = preparerTextePourQuestions(extraction.texte, {
+      pagesCibles: src.pages_cibles,
+      ciblesExtraction: src.cibles_extraction,
+    });
+    const texteAnalyse = ciblage.texte;
+    if (ciblage.cibleAppliquee) {
+      onProgression('ciblage', `Ciblage appliqué : ${ciblage.tailleFinale} caractères conservés sur ${ciblage.tailleInitiale}.`);
+    }
 
     // JSON et CSV sont déjà propres : parsés tels quels (exact et gratuit).
     // Tout le reste (PDF, OCR, .txt, .md, .docx…) est restructuré par l'IA
@@ -92,20 +101,22 @@ async function traiterSource(sourceId, onProgression = () => {}) {
     let questions = [];
     let modele = 'import-structure';
 
-    if (estFormatStructure(extraction.texte) || !fournisseurConfigure()) {
-      questions = parserQuestions(extraction.texte);
+    if (estFormatStructure(texteAnalyse) || !fournisseurConfigure()) {
+      questions = parserQuestions(texteAnalyse);
     } else {
       onProgression('ia', 'Restructuration du document par IA…');
-      const extraites = await extraireQuestionsIA(extraction.texte, {
+      const extraites = await extraireQuestionsIA(texteAnalyse, {
         matiere_id: rattachement.matiereId,
         sous_theme_id: rattachement.sousThemeId,
+        cibles_extraction: src.cibles_extraction || null,
+        pages_cibles: src.pages_cibles || null,
       }, rapporter);
       if (extraites) {
         questions = extraites.questions;
         modele = `ia:${extraites.fournisseur}`;
       }
       if (questions.length === 0) {
-        questions = parserQuestions(extraction.texte);
+        questions = parserQuestions(texteAnalyse);
       }
     }
 
