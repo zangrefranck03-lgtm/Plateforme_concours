@@ -17,6 +17,9 @@ async function creerTransport() {
 }
 
 async function envoyerEmailReinitialisation(email, lien) {
+  if (process.env.NODE_ENV === 'test') {
+    return { envoye: false, test: true };
+  }
   if (!smtpConfigure()) {
     console.log(`[DEV] Lien de réinitialisation pour ${email} : ${lien}`);
     return { envoye: false, dev: true };
@@ -38,6 +41,9 @@ async function envoyerEmailReinitialisation(email, lien) {
 }
 
 async function envoyerCodeVerification(email, code) {
+  if (process.env.NODE_ENV === 'test') {
+    return { envoye: false, test: true };
+  }
   if (!smtpConfigure()) {
     console.log(`[DEV] Code de vérification pour ${email} : ${code}`);
     return { envoye: false, dev: true };

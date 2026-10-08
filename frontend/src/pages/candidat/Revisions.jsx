@@ -34,6 +34,7 @@ export default function Revisions() {
   useEffect(() => {
     api.get('/niveaux').then(setNiveaux);
     chargerQuestions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

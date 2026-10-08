@@ -25,10 +25,14 @@ const TEST_DATABASE_URL = urlBaseTest();
 // À appeler AVANT require('../src/server') pour que db.js pointe sur la
 // base de test et que les secrets de test soient en place.
 function configurerEnvironnementTest() {
+  process.env.NODE_ENV = 'test';
   process.env.DATABASE_URL = TEST_DATABASE_URL;
-  process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-0123456789abcdef0123456789abcdef0123456789';
+  process.env.JWT_SECRET = 'test-jwt-0123456789abcdef0123456789abcdef0123456789';
   process.env.CORS_ORIGIN = process.env.CORS_ORIGIN || 'http://localhost:5173';
-  process.env.PAYMENT_WEBHOOK_SECRET = process.env.PAYMENT_WEBHOOK_SECRET || 'test-paiement-0123456789abcdef0123456789abcdef01234567';
+  process.env.PAYMENT_WEBHOOK_SECRET = 'test-paiement-0123456789abcdef0123456789abcdef01234567';
+  delete process.env.SMTP_HOST;
+  delete process.env.SMTP_USER;
+  delete process.env.SMTP_PASS;
 }
 
 function nouveauPool() {

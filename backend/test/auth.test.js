@@ -10,14 +10,16 @@ const { app } = require('../src/server');
 const db = require('../src/config/db');
 
 const pool = nouveauPool();
+let portTest = 4101;
 
 // Requête HTTP sur l'application, renvoie { statut, corps } (corps JSON
 // parsé quand c'est possible).
 function requete(path, options = {}) {
   return new Promise((resolve, reject) => {
-    const server = app.listen(0, () => {
+    const server = app.listen(portTest++, '127.0.0.1', () => {
       const { port } = server.address();
       const req = http.request({
+        hostname: '127.0.0.1',
         port,
         path,
         method: options.method || 'GET',
@@ -36,6 +38,7 @@ function requete(path, options = {}) {
       req.on('error', (error) => { server.close(); reject(error); });
       req.end(options.body);
     });
+    server.on('error', reject);
   });
 }
 

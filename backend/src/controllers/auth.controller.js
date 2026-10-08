@@ -5,7 +5,7 @@ const { genererToken, genererJti, genererTokenReinitialisation, verifierToken } 
 const { normaliserTelephoneBurkina } = require('../utils/burkina');
 const { envoyerEmailReinitialisation, envoyerCodeVerification } = require('../services/email.service');
 
-const NB_TOURS_HACHAGE = 10;
+const NB_TOURS_HACHAGE = process.env.NODE_ENV === 'test' ? 4 : 10;
 const SEUIL_ECHECS_CONNEXION = 5;
 const DUREE_VERROUILLAGE_MINUTES = 15;
 const DUREE_CODE_VERIFICATION_MINUTES = 10;
