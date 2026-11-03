@@ -153,6 +153,8 @@ CREATE TABLE sources (
     fondateur_id        UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
     matiere_id          INTEGER REFERENCES matieres(id) ON DELETE SET NULL,
     sous_theme_cible_id INTEGER REFERENCES sous_themes(id) ON DELETE SET NULL,  -- pour génération ciblée
+    cibles_extraction   TEXT,
+    pages_cibles        VARCHAR(60),
     statut_traitement   statut_traitement_source NOT NULL DEFAULT 'en_cours',
     nb_questions_extraites INTEGER NOT NULL DEFAULT 0,
     pages_total         INTEGER,

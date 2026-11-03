@@ -19,8 +19,8 @@ async function listerSources(req, res) {
     const whereSql = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
     const result = await pool.query(
-      `SELECT id, type, nom_fichier, fondateur_id, matiere_id, sous_theme_cible_id,
-              statut_traitement, nb_questions_extraites, date_import
+            `SELECT id, type, nom_fichier, fondateur_id, matiere_id, sous_theme_cible_id,
+              cibles_extraction, pages_cibles, statut_traitement, nb_questions_extraites, date_import
        FROM sources ${whereSql} ORDER BY date_import DESC`,
       params
     );
@@ -40,7 +40,7 @@ async function listerSources(req, res) {
 async function creerSource(req, res) {
   let fichierSauvegarde = null;
   try {
-    const { type, nom_fichier, chemin_stockage, matiere_id, sous_theme_cible_id } = req.body;
+    const { type, nom_fichier, chemin_stockage, matiere_id, sous_theme_cible_id, cibles_extraction, pages_cibles } = req.body;
     fichierSauvegarde = req.file?.path || null;
     const nomFichier = req.file?.originalname || nom_fichier;
     if (!type || !nomFichier) {
@@ -48,9 +48,10 @@ async function creerSource(req, res) {
       return res.status(400).json({ erreur: 'Champs obligatoires : type, nom_fichier' });
     }
     const result = await pool.query(
-      `INSERT INTO sources (type, nom_fichier, chemin_stockage, fondateur_id, matiere_id, sous_theme_cible_id)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [type, nomFichier, fichierSauvegarde || chemin_stockage || null, req.user.id, matiere_id || null, sous_theme_cible_id || null]
+      `INSERT INTO sources (type, nom_fichier, chemin_stockage, fondateur_id, matiere_id, sous_theme_cible_id, cibles_extraction, pages_cibles)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+      [type, nomFichier, fichierSauvegarde || chemin_stockage || null, req.user.id, matiere_id || null,
+        sous_theme_cible_id || null, cibles_extraction || null, pages_cibles || null]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -66,9 +67,9 @@ async function creerSource(req, res) {
 async function modifierSource(req, res) {
   try {
     const { id } = req.params;
-    const { statut_traitement, nb_questions_extraites, matiere_id, sous_theme_cible_id } = req.body;
-    if (statut_traitement === undefined && nb_questions_extraites === undefined && matiere_id === undefined && sous_theme_cible_id === undefined) {
-      return res.status(400).json({ erreur: 'Rien à modifier : matière, sous-thème, statut ou nombre de questions requis' });
+    const { statut_traitement, nb_questions_extraites, matiere_id, sous_theme_cible_id, cibles_extraction, pages_cibles } = req.body;
+    if (statut_traitement === undefined && nb_questions_extraites === undefined && matiere_id === undefined && sous_theme_cible_id === undefined && cibles_extraction === undefined && pages_cibles === undefined) {
+      return res.status(400).json({ erreur: 'Rien à modifier : matière, ciblage, statut ou nombre de questions requis' });
     }
 
     const sets = [];
@@ -88,6 +89,14 @@ async function modifierSource(req, res) {
     if (sous_theme_cible_id !== undefined) {
       params.push(sous_theme_cible_id || null);
       sets.push(`sous_theme_cible_id = $${params.length}`);
+    }
+    if (cibles_extraction !== undefined) {
+      params.push(cibles_extraction || null);
+      sets.push(`cibles_extraction = $${params.length}`);
+    }
+    if (pages_cibles !== undefined) {
+      params.push(pages_cibles || null);
+      sets.push(`pages_cibles = $${params.length}`);
     }
     params.push(id);
 

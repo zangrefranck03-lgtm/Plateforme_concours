@@ -7,6 +7,7 @@ const router = express.Router();
 const { listerSources, creerSource, modifierSource } = require('../controllers/sources.controller');
 const { authRequis, adminRequis } = require('../middleware/auth');
 const { traiter, statutSource } = require('../controllers/import.controller');
+const { verifierSignatureFichier } = require('../middleware/verifierFichier');
 const dossierUploads = path.join(process.cwd(), 'uploads');
 
 let erreurStockage = null;
@@ -64,7 +65,7 @@ router.use(authRequis, adminRequis);
 
 router.get('/', listerSources);
 router.post('/', creerSource);
-router.post('/upload', upload.single('fichier'), creerSource);
+router.post('/upload', upload.single('fichier'), verifierSignatureFichier, creerSource);
 router.post('/:id/traiter', traiter);
 router.get('/:id/statut', statutSource);
 router.patch('/:id', modifierSource);

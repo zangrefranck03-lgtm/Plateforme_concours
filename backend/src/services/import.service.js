@@ -4,6 +4,7 @@ const { parserQuestions } = require('./parseur.service');
 const { extraireQuestionsIA } = require('./ia.service');
 const { enregistrerQuestions } = require('./questions.service');
 const { filtrerDoublons } = require('./doublons.service');
+const { preparerTextePourQuestions } = require('./ciblage-extraction.service');
 
 // Résout le rattachement (matière → niveau, sous-thème) d'une source, en
 // retombant sur le sous-thème cible si la matière directe n'est pas renseignée.
@@ -84,12 +85,16 @@ async function traiterSource(sourceId, onProgression = () => {}) {
     }
 
     onProgression('parsing', 'Analyse du contenu et détection des questions…');
-    let questions = parserQuestions(extraction.texte);
+    const contenuCible = preparerTextePourQuestions(extraction.texte, {
+      pagesCibles: src.pages_cibles,
+      ciblesExtraction: src.cibles_extraction,
+    });
+    let questions = parserQuestions(contenuCible.texte);
     let modele = 'import-structure';
 
     if (questions.length === 0) {
       onProgression('ia', 'Format non structuré — extraction par IA…');
-      const extraites = await extraireQuestionsIA(extraction.texte, {
+      const extraites = await extraireQuestionsIA(contenuCible.texte, {
         matiere_id: rattachement.matiereId,
         sous_theme_id: rattachement.sousThemeId,
       }, rapporter);
