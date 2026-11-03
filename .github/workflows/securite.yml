@@ -12,7 +12,7 @@ jobs:
     strategy: { matrix: { dossier: [backend, frontend] } }
     defaults: { run: { working-directory: '${{ matrix.dossier }}' } }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       # npm ci échoue si package.json et package-lock.json divergent, et vérifie les hash.
@@ -28,7 +28,7 @@ jobs:
   secrets:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - name: Recherche de secrets dans le dépôt
         run: |
