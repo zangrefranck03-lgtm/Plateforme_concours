@@ -21,7 +21,7 @@ CREATE TYPE statut_question AS ENUM ('en_attente', 'validee', 'modifiee', 'rejet
 
 CREATE TYPE type_source AS ENUM ('bibliotheque_fondateur', 'cours_complementaire');
 
-CREATE TYPE statut_traitement_source AS ENUM ('a_traiter', 'en_cours', 'traite', 'echec');
+CREATE TYPE statut_traitement_source AS ENUM ('en_cours', 'traite', 'echec');
 
 CREATE TYPE formule_abonnement AS ENUM ('mensuel', 'trimestriel', 'annuel');
 
@@ -55,6 +55,7 @@ CREATE TABLE utilisateurs (
     email_verifie       BOOLEAN NOT NULL DEFAULT FALSE,
     code_verification   VARCHAR(100),                 -- hash du code de vérification email
     code_expire_le      TIMESTAMPTZ,
+    echecs_verification INTEGER NOT NULL DEFAULT 0,
     date_creation       TIMESTAMPTZ NOT NULL DEFAULT now(),
     derniere_connexion  TIMESTAMPTZ
 );
@@ -139,18 +140,6 @@ CREATE TABLE sessions_concours (
     UNIQUE (concours_id, annee)
 );
 
-CREATE TABLE sections_concours (
-    id               SERIAL PRIMARY KEY,
-    concours_id      INTEGER NOT NULL REFERENCES concours(id) ON DELETE CASCADE,
-    nom              VARCHAR(150) NOT NULL,
-    matiere_id       INTEGER REFERENCES matieres(id) ON DELETE SET NULL,
-    nombre_questions SMALLINT NOT NULL DEFAULT 10,
-    ordre            SMALLINT NOT NULL DEFAULT 0,
-    UNIQUE (concours_id, nom)
-);
-
-CREATE INDEX idx_sections_concours_concours ON sections_concours(concours_id);
-
 
 -- ---------------------------------------------------------------------
 -- SOURCES (documents importés par les fondateurs)
@@ -164,9 +153,7 @@ CREATE TABLE sources (
     fondateur_id        UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
     matiere_id          INTEGER REFERENCES matieres(id) ON DELETE SET NULL,
     sous_theme_cible_id INTEGER REFERENCES sous_themes(id) ON DELETE SET NULL,  -- pour génération ciblée
-    cibles_extraction  TEXT,                        -- ex. "questions 1 à 50"
-    pages_cibles       VARCHAR(60),                 -- ex. "1-5, 8"
-    statut_traitement   statut_traitement_source NOT NULL DEFAULT 'a_traiter',
+    statut_traitement   statut_traitement_source NOT NULL DEFAULT 'en_cours',
     nb_questions_extraites INTEGER NOT NULL DEFAULT 0,
     pages_total         INTEGER,
     pages_traitees      INTEGER NOT NULL DEFAULT 0,
@@ -528,7 +515,7 @@ SELECT id, m.nom, m.ordre
 FROM niveaux, (VALUES
     ('Français', 1), ('Mathématiques', 2), ('Philosophie', 3),
     ('Histoire-Géographie', 4), ('Anglais', 5), ('Physique-Chimie', 6),
-    ('SVT', 7), ('Culture générale', 8), ('Psychotechnique', 9)
+    ('SVT', 7), ('Culture générale', 8)
 ) AS m(nom, ordre)
 WHERE niveaux.code = 'BAC';
 
@@ -541,55 +528,3 @@ INSERT INTO badges (code, nom, description, icone) VALUES
     ('expert_matiere', 'Expert', '≥90% de réussite sur une matière (min. 20 questions)', '⭐'),
     ('premier_examen', 'Premier examen blanc', 'Terminer son premier examen blanc', '📝'),
     ('sans_faute', 'Sans-faute', 'Obtenir la note maximale à un examen blanc', '🏆');
-
--- Sous-thèmes Culture générale (BAC).
-INSERT INTO sous_themes (matiere_id, nom, ordre)
-SELECT m.id, st.nom, st.ordre
-FROM matieres m, (VALUES
-    ('Institutions du Burkina', 1),
-    ('Histoire et géographie du Burkina', 2),
-    ('Actualité nationale et internationale', 3),
-    ('Sport et culture', 4)
-) AS st(nom, ordre)
-WHERE m.nom = 'Culture générale' AND m.niveau_id = (SELECT id FROM niveaux WHERE code = 'BAC');
-
--- Sous-thèmes Psychotechnique (BAC).
-INSERT INTO sous_themes (matiere_id, nom, ordre)
-SELECT m.id, st.nom, st.ordre
-FROM matieres m, (VALUES
-    ('Suites logiques', 1),
-    ('Séries numériques', 2),
-    ('Aptitude verbale', 3),
-    ('Attention et concentration', 4)
-) AS st(nom, ordre)
-WHERE m.nom = 'Psychotechnique' AND m.niveau_id = (SELECT id FROM niveaux WHERE code = 'BAC');
-
--- Concours burkinabè de niveau Bac.
-INSERT INTO concours (nom, organisme, niveau_id, description, actif)
-SELECT v.nom, v.organisme, n.id, v.description, TRUE
-FROM (VALUES
-    ('Fonction publique — catégorie B', 'Ministère de la Fonction publique', 'Concours direct niveau Bac pour la fonction publique.'),
-    ('ENAM — cycle A', 'ENAM', 'École Nationale d''Administration et de Magistrature.'),
-    ('ENSP — concours d''entrée', 'ENSP', 'École Nationale de Santé Publique.'),
-    ('Police nationale', 'Police nationale', 'Recrutement des élèves officiers et agents de police.'),
-    ('Gendarmerie nationale', 'Gendarmerie nationale', 'Recrutement des élèves sous-officiers de gendarmerie.'),
-    ('Eaux et Forêts', 'Ministère de l''Environnement', 'Recrutement des agents des eaux et forêts.'),
-    ('Douanes', 'Direction générale des douanes', 'Recrutement des agents de la douane.')
-) AS v(nom, organisme, description)
-JOIN niveaux n ON n.code = 'BAC';
-
--- Composition type (50 questions) appliquée aux concours BAC.
-INSERT INTO sections_concours (concours_id, nom, matiere_id, nombre_questions, ordre)
-SELECT c.id, s.nom, m.id, s.nb, s.ordre
-FROM concours c
-CROSS JOIN (VALUES
-    ('Culture générale', 'Culture générale', 10, 1),
-    ('Mathématiques', 'Mathématiques', 8, 2),
-    ('Physique-Chimie', 'Physique-Chimie', 6, 3),
-    ('SVT', 'SVT', 6, 4),
-    ('Français', 'Français', 6, 5),
-    ('Philosophie', 'Philosophie', 4, 6),
-    ('Psychotechnique', 'Psychotechnique', 10, 7)
-) AS s(nom, matiere_nom, nb, ordre)
-LEFT JOIN matieres m ON m.nom = s.matiere_nom AND m.niveau_id = (SELECT id FROM niveaux WHERE code = 'BAC')
-WHERE c.niveau_id = (SELECT id FROM niveaux WHERE code = 'BAC');

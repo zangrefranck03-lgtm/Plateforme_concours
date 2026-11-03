@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const crypto = require('node:crypto');
 
-process.env.JWT_SECRET = 'test-secret';
+process.env.NODE_ENV = 'test'; // tolère les jetons sans session, réservé aux tests
+process.env.JWT_SECRET = 'test-secret-0123456789abcdef0123456789abcdef';
 process.env.CORS_ORIGIN = 'http://localhost:5173';
 process.env.PAYMENT_WEBHOOK_SECRET = 'payment-test-secret';
 

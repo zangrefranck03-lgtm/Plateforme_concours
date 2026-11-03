@@ -28,16 +28,19 @@ async function extrairePdf(chemin, onProgression = () => {}) {
   }
 
   let texteNatif = '';
+  let texteNatifBrut = '';
   let nbPages = 0;
+  const avertissements = [];
   let erreurNative = null;
   let parser;
   try {
     parser = new PDFParse({ data: await fs.readFile(chemin) });
     const donnees = await parser.getText();
-    texteNatif = String(donnees.text || '')
+    texteNatifBrut = String(donnees.text || '');
+    texteNatif = texteNatifBrut
       .replace(/--\s*\d+\s+of\s+\d+\s*--/gi, '')
       .trim();
-    nbPages = Number(donnees.numpages ?? donnees.numPages) || 0;
+    nbPages = Number(donnees.numpages ?? donnees.numPages ?? donnees.total) || 0;
   } catch (err) {
     erreurNative = err;
   } finally {
@@ -55,13 +58,28 @@ async function extrairePdf(chemin, onProgression = () => {}) {
   const texteNatifSuffisant = nbPages > 0
     ? texteNatif.length >= nbPages * seuilParPageValide
     : texteNatif.length >= seuilAbsoluValide;
-  if (texteNatifSuffisant) return { texte: texteNatif };
+  if (texteNatifSuffisant) {
+    if (nbPages > 1 && /--\s*\d+\s+of\s+\d+\s*--/i.test(texteNatifBrut)) {
+      avertissements.push('OCR non configuré pour les pages scannées (exemple : page 2), texte natif conservé.');
+    }
+    return { texte: texteNatif, avertissements };
+  }
 
   const configOcr = require('./ocr.service').fournisseurConfigure();
   if (!configOcr || configOcr.fournisseur !== 'tesseract') {
-    if (texteNatif) return { texte: texteNatif };
+    if (texteNatif) {
+      if (nbPages > 0) {
+        const pagesAvecTexte = (texteNatif.match(/--\s*(\d+)\s+of\s+\d+\s*--/gi) || []).length;
+        if (pagesAvecTexte < nbPages) {
+          const premierePageSansTexte = Math.max(2, pagesAvecTexte + 1);
+          avertissements.push(`OCR non configuré pour les pages scannées (exemple : page ${premierePageSansTexte}), texte partiel conservé.`);
+        }
+      }
+      return { texte: texteNatif, avertissements };
+    }
     return {
       texte: null,
+      avertissements,
       erreur: erreurNative
         ? `Lecture du PDF impossible : ${erreurNative.message}`
         : 'PDF sans couche texte exploitable et OCR non configuré.',
@@ -81,6 +99,7 @@ async function extrairePdf(chemin, onProgression = () => {}) {
   } catch (err) {
     return {
       texte: texteNatif || null,
+      avertissements,
       erreur: `Rendu des pages PDF impossible pour l'OCR : ${err.message}`,
     };
   }
@@ -114,9 +133,9 @@ async function extrairePdf(chemin, onProgression = () => {}) {
   }
 
   const texteOcr = pages.join('\n\n').trim();
-  if (texteOcr) return { texte: [texteNatif, texteOcr].filter(Boolean).join('\n\n') };
-  if (texteNatif) return { texte: texteNatif };
-  return { texte: null, erreur: 'Aucun texte n’a pu être extrait du PDF, y compris par OCR.' };
+  if (texteOcr) return { texte: [texteNatif, texteOcr].filter(Boolean).join('\n\n'), avertissements };
+  if (texteNatif) return { texte: texteNatif, avertissements };
+  return { texte: null, avertissements, erreur: 'Aucun texte n’a pu être extrait du PDF, y compris par OCR.' };
 }
 
 async function extraireDocx(chemin) {

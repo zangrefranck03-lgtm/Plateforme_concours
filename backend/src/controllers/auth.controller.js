@@ -1,14 +1,15 @@
 const bcrypt = require('bcryptjs');
 const crypto = require('node:crypto');
 const pool = require('../config/db');
-const { genererToken, genererJti, genererTokenReinitialisation, verifierToken } = require('../utils/jwt');
+const { genererToken, genererJti, genererTokenReinitialisation, verifierToken, empreinteMotDePasse } = require('../utils/jwt');
 const { normaliserTelephoneBurkina } = require('../utils/burkina');
 const { envoyerEmailReinitialisation, envoyerCodeVerification } = require('../services/email.service');
 
-const NB_TOURS_HACHAGE = process.env.NODE_ENV === 'test' ? 4 : 10;
+const NB_TOURS_HACHAGE = process.env.NODE_ENV === 'test' ? 4 : 12;
 const SEUIL_ECHECS_CONNEXION = 5;
 const DUREE_VERROUILLAGE_MINUTES = 15;
 const DUREE_CODE_VERIFICATION_MINUTES = 10;
+const MAX_ECHECS_CODE_VERIFICATION = 5; // au-delà, le code est invalidé : il faut en redemander un
 const MAX_APPAREILS = 2; // nombre maximal de sessions (appareils) simultanées par compte
 
 // Hachage bcrypt valide (de la chaîne "password"), utilisé uniquement pour
@@ -33,6 +34,11 @@ function validerMotDePasse(motDePasse) {
   }
   if (motDePasse.length < 8) {
     return 'Le mot de passe doit contenir au moins 8 caractères.';
+  }
+  // bcrypt ignore tout au-delà de 72 octets : on refuse plutôt que de tronquer en silence
+  // (et on borne le coût de calcul d'une requête malveillante).
+  if (Buffer.byteLength(motDePasse, 'utf8') > 72) {
+    return 'Le mot de passe ne doit pas dépasser 72 caractères.';
   }
   if (!/[a-zA-Z]/.test(motDePasse) || !/[0-9]/.test(motDePasse)) {
     return 'Le mot de passe doit contenir au moins une lettre et un chiffre.';
@@ -207,7 +213,7 @@ async function verifierEmail(req, res) {
     }
 
     const result = await pool.query(
-      'SELECT email_verifie, code_verification, code_expire_le FROM utilisateurs WHERE id = $1',
+      'SELECT email_verifie, code_verification, code_expire_le, echecs_verification FROM utilisateurs WHERE id = $1',
       [req.user.id]
     );
     if (result.rows.length === 0) {
@@ -224,11 +230,22 @@ async function verifierEmail(req, res) {
 
     const valide = await bcrypt.compare(code.trim(), compte.code_verification);
     if (!valide) {
+      // Le limiteur par IP ne suffit pas (un code n'a que 1 million de valeurs) :
+      // on compte aussi les échecs PAR COMPTE et on invalide le code au-delà du seuil.
+      const echecs = (compte.echecs_verification || 0) + 1;
+      if (echecs >= MAX_ECHECS_CODE_VERIFICATION) {
+        await pool.query(
+          'UPDATE utilisateurs SET code_verification = NULL, code_expire_le = NULL, echecs_verification = 0 WHERE id = $1',
+          [req.user.id]
+        );
+        return res.status(400).json({ erreur: 'Trop d\'essais. Ce code est invalidé : demande un nouveau code.' });
+      }
+      await pool.query('UPDATE utilisateurs SET echecs_verification = $1 WHERE id = $2', [echecs, req.user.id]);
       return res.status(400).json({ erreur: 'Code incorrect.' });
     }
 
     await pool.query(
-      'UPDATE utilisateurs SET email_verifie = TRUE, code_verification = NULL, code_expire_le = NULL WHERE id = $1',
+      'UPDATE utilisateurs SET email_verifie = TRUE, code_verification = NULL, code_expire_le = NULL, echecs_verification = 0 WHERE id = $1',
       [req.user.id]
     );
     res.json({ message: 'Email vérifié. Ton compte est maintenant complet.' });
@@ -252,7 +269,7 @@ async function renvoyerCodeVerification(req, res) {
 
     const { code, codeHash, expiration } = await genererCodeVerification();
     await pool.query(
-      'UPDATE utilisateurs SET code_verification = $1, code_expire_le = $2 WHERE id = $3',
+      'UPDATE utilisateurs SET code_verification = $1, code_expire_le = $2, echecs_verification = 0 WHERE id = $3',
       [codeHash, expiration, req.user.id]
     );
     await envoyerCodeVerification(result.rows[0].email, code);
@@ -273,9 +290,9 @@ async function motDePasseOublie(req, res) {
       return res.status(400).json({ erreur: 'Champ obligatoire : email' });
     }
     const emailNormalise = email.trim().toLowerCase();
-    const result = await pool.query('SELECT id FROM utilisateurs WHERE email = $1', [emailNormalise]);
+    const result = await pool.query('SELECT id, mot_de_passe_hash FROM utilisateurs WHERE email = $1 AND actif = TRUE', [emailNormalise]);
     if (result.rows.length > 0) {
-      const jeton = genererTokenReinitialisation(result.rows[0].id);
+      const jeton = genererTokenReinitialisation(result.rows[0].id, result.rows[0].mot_de_passe_hash);
       const base = process.env.FRONTEND_URL || 'http://localhost:5173';
       await envoyerEmailReinitialisation(emailNormalise, `${base}/reinitialiser?jeton=${jeton}`);
     }
@@ -310,8 +327,21 @@ async function reinitialiserMotDePasse(req, res) {
       return res.status(400).json({ erreur: erreurMotDePasse });
     }
 
+    // Le jeton doit correspondre au mot de passe ACTUEL : une fois utilisé (ou si le
+    // mot de passe a changé entre-temps), le même lien ne fonctionne plus.
+    const compte = await pool.query('SELECT mot_de_passe_hash, actif FROM utilisateurs WHERE id = $1', [charge.id]);
+    if (compte.rows.length === 0 || !compte.rows[0].actif ||
+        !charge.pv || charge.pv !== empreinteMotDePasse(compte.rows[0].mot_de_passe_hash)) {
+      return res.status(400).json({ erreur: 'Lien de réinitialisation invalide ou expiré.' });
+    }
+
     const hash = await bcrypt.hash(nouveau_mot_de_passe, NB_TOURS_HACHAGE);
-    await pool.query('UPDATE utilisateurs SET mot_de_passe_hash = $1 WHERE id = $2', [hash, charge.id]);
+    await pool.query(
+      'UPDATE utilisateurs SET mot_de_passe_hash = $1, echecs_connexion = 0, verrouille_jusqua = NULL WHERE id = $2',
+      [hash, charge.id]
+    );
+    // Quelqu'un qui avait volé la session ne doit pas rester connecté après une réinitialisation.
+    await pool.query('UPDATE sessions SET actif = FALSE WHERE utilisateur_id = $1', [charge.id]);
     res.json({ message: 'Mot de passe réinitialisé. Tu peux maintenant te connecter.' });
   } catch (err) {
     console.error('Erreur lors de la réinitialisation :', err);
@@ -345,7 +375,13 @@ async function changerMotDePasse(req, res) {
 
     const hash = await bcrypt.hash(nouveau_mot_de_passe, NB_TOURS_HACHAGE);
     await pool.query('UPDATE utilisateurs SET mot_de_passe_hash = $1 WHERE id = $2', [hash, req.user.id]);
-    res.json({ message: 'Mot de passe modifié.' });
+    // Déconnecte tous les autres appareils : si le mot de passe a été changé parce
+    // qu'il était compromis, les sessions de l'attaquant doivent tomber.
+    await pool.query(
+      'UPDATE sessions SET actif = FALSE WHERE utilisateur_id = $1 AND jti IS DISTINCT FROM $2',
+      [req.user.id, req.user.jti || null]
+    );
+    res.json({ message: 'Mot de passe modifié. Les autres appareils ont été déconnectés.' });
   } catch (err) {
     console.error('Erreur lors du changement de mot de passe :', err);
     res.status(500).json({ erreur: 'Erreur serveur' });

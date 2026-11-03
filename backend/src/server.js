@@ -14,12 +14,29 @@ const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173')
   .map((origin) => origin.trim())
   .filter(Boolean);
 
+// Nombre de proxys de confiance devant l'API (Render = 1). SANS cela, derrière un
+// proxy, tous les visiteurs partagent l'adresse IP du proxy : le limiteur de débit
+// les compte comme une seule personne (quelques utilisateurs suffisent à bloquer
+// tout le monde) et les anti brute-force deviennent inopérants. À l'inverse, une
+// valeur trop large permet de falsifier X-Forwarded-For : on reste donc explicite.
+const hopsProxy = /^\d+$/.test(process.env.TRUST_PROXY || '') ? Number(process.env.TRUST_PROXY) : 0;
+app.set('trust proxy', hopsProxy);
+
 function verifierConfiguration() {
   const required = ['DATABASE_URL', 'JWT_SECRET'];
   const missing = required.filter((name) => !process.env[name]);
 
   if (missing.length > 0) {
     throw new Error(`Configuration manquante : ${missing.join(', ')}. Copiez backend/.env.example vers backend/.env.`);
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    if (!process.env.CORS_ORIGIN) {
+      throw new Error('CORS_ORIGIN obligatoire en production (URL exacte du frontend).');
+    }
+    if (hopsProxy === 0) {
+      console.warn('⚠️  TRUST_PROXY non défini en production : si l\'API est derrière un proxy (Render, etc.), définissez TRUST_PROXY=1.');
+    }
   }
 
   // Refuse en bloc les secrets faibles ou encore à leur valeur d'exemple :
@@ -38,8 +55,22 @@ function verifierConfiguration() {
 // d'attaque du parseur étendu "qs" sur les query strings. Nos routes ne
 // consomment que des paramètres plats (niveau_id, matiere_id...).
 app.set('query parser', 'simple');
-app.use(helmet());
+// Cette API ne sert que du JSON : on interdit tout (CSP « none »), l'incorporation
+// dans un cadre, et on n'envoie jamais d'adresse de provenance (Referer).
+app.use(helmet({
+  contentSecurityPolicy: {
+    useDefaults: false,
+    directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"] },
+  },
+  referrerPolicy: { policy: 'no-referrer' },
+  hsts: { maxAge: 63072000, includeSubDomains: true },
+}));
+// Réponses d'API (profil, jetons, paiements) : jamais mises en cache par un navigateur ou un proxy.
+app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 app.use(cors({
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  maxAge: 600,
   origin: (origin, callback) => {
     if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
     const error = new Error('Origine CORS non autorisee');

@@ -130,7 +130,7 @@ function extraireJSON(texte) {
 }
 
 const SCHEMA_JSON = 'un tableau JSON d\'objets { enonce, choix, reponse_correcte, explication, difficulte, type_question } ' +
-  'où choix est un objet obligatoire {"A":"...","B":"...","C":"...","D":"..."} (4 options) pour tout QCM, et vaut null uniquement hors QCM, ' +
+  'où choix est un objet obligatoire {"A":"...","B":"..."} pour tout QCM, et vaut null uniquement hors QCM, ' +
   'reponse_correcte est "A" (ou "A,C" si plusieurs), ' +
   'difficulte vaut "facile"|"moyen"|"difficile", et type_question vaut ' +
   '"qcm"|"suite_logique"|"vocabulaire"|"calcul"|"dissertation_courte".';
@@ -210,31 +210,27 @@ async function extraireQuestionsIA(texte, contexte = {}, onProgression = () => {
 }
 
 // Génération de questions ancrée sur une source de cours.
-// Renvoie null si aucun fournisseur n'est configuré, sinon
-// { questions: [...], fournisseur: 'anthropic' | 'deepseek' }.
+// Renvoie null si aucun fournisseur n'est configuré, sinon un tableau.
 async function genererQuestionsIA(contexte = {}, texteSource = null, nombre = 5) {
   const fournisseur = fournisseurConfigure();
   if (!fournisseur) return null;
 
   const systeme = 'Tu es un professeur qui rédige des questions d\'examen factuellement exactes. ' +
-    'Réponds UNIQUEMENT par ' + SCHEMA_JSON + ' Les questions doivent être rigoureuses et vérifiables.' +
-    (contexte.type_question ? ` Génère uniquement des questions de type "${contexte.type_question}".` : '');
+    'Réponds UNIQUEMENT par ' + SCHEMA_JSON + ' Les questions doivent être rigoureuses et vérifiables.';
 
-  const theme = contexte.sous_theme || contexte.matiere || 'non précisé';
   const ancrage = texteSource
     ? `Ancre chaque question exclusivement sur le contenu suivant :\n\n${limiterDocument(texteSource)}\n\n`
-    : `Aucune source fournie : appuie-toi sur le programme officiel de « ${theme} ». `;
+    : 'Aucune source fournie : appuie-toi sur le programme officiel du sous-thème. ';
 
-  const utilisateur = `Thème : ${theme}.\n` +
-    `Rédige ${nombre} questions de difficulté variée pour ce thème.\n\n${ancrage}`;
+  const utilisateur = `Sous-thème : ${contexte.sous_theme || 'non précisé'}.\n` +
+    `Rédige ${nombre} questions de difficulté variée pour ce sous-thème.\n\n${ancrage}`;
 
   const brut = fournisseur === 'deepseek'
     ? await appelerDeepSeek(systeme, utilisateur)
     : await appelerAnthropic(systeme, utilisateur);
   const json = extraireJSON(brut);
-  if (!Array.isArray(json)) return { questions: [], fournisseur };
-  const questions = json.map((item) => construireQuestion(item)).filter(Boolean);
-  return { questions, fournisseur };
+  if (!Array.isArray(json)) return [];
+  return json.map((item) => construireQuestion(item)).filter(Boolean);
 }
 
 module.exports = { extraireQuestionsIA, genererQuestionsIA, fournisseurConfigure };

@@ -252,7 +252,7 @@ export default function Abonnement() {
               <div className="flex flex-col gap-3 sm:flex-row">
                 <button
                   onClick={souscrire}
-                  disabled={enCours || (moyenChoisi.mobile && !telephoneEffectif)}
+                  disabled={enCours || (moyenChoisi.mobile && !telephone)}
                   className="flex-1 rounded-xl bg-or px-4 py-3 font-corps font-semibold text-encre transition hover:brightness-95 disabled:opacity-60"
                 >
                   {enCours ? 'Enregistrement...' : 'Payer maintenant'}

@@ -33,6 +33,26 @@ function fournisseurConfigure() {
   return null;
 }
 
+async function preparerImage(image) {
+  const sharp = (() => {
+    try { return require('sharp'); } catch { return null; }
+  })();
+  if (!sharp) return { image, pretraitee: false };
+
+  try {
+    const resultat = await sharp(image)
+      .rotate()
+      .resize({ width: 2400, withoutEnlargement: false })
+      .grayscale()
+      .normalize()
+      .png()
+      .toBuffer();
+    return { image: resultat, pretraitee: true };
+  } catch {
+    return { image, pretraitee: false };
+  }
+}
+
 async function ocriser(chemin) {
   const config = fournisseurConfigure();
   if (!config) return null;
@@ -77,6 +97,7 @@ module.exports = {
   ocriser,
   fournisseurConfigure,
   parseLangues,
+  preparerImage,
   creerWorkerOcr,
   reconnaitreAvecWorker,
 };

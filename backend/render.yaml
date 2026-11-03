@@ -3,18 +3,48 @@ services:
     name: succes-concours-api
     runtime: node
     rootDir: backend
-    buildCommand: npm install
+    # npm ci : installe EXACTEMENT ce que dit package-lock.json (vérifié par hash).
+    # --ignore-scripts : aucun script d'installation de paquet tiers ne s'exécute
+    # (principal vecteur des paquets npm piégés).
+    buildCommand: npm ci --omit=dev --ignore-scripts
     startCommand: node src/server.js
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
-        value: 20
+        value: 22
+      - key: NODE_ENV
+        value: production
+      # Nombre de proxys devant l'API (Render = 1). Sans cela, le limiteur de débit
+      # voit une seule IP pour tous les visiteurs.
+      - key: TRUST_PROXY
+        value: 1
       - key: DATABASE_URL
         sync: false
       - key: JWT_SECRET
         sync: false
       - key: JWT_EXPIRATION
         value: 30d
+      - key: JWT_EXPIRATION_ADMIN
+        value: 12h
+      # URL EXACTE du frontend (pas de joker). Obligatoire en production.
       - key: CORS_ORIGIN
+        value: https://succes-concours.vercel.app
+      - key: FRONTEND_URL
         value: https://succes-concours.vercel.app
       - key: PAYMENT_WEBHOOK_SECRET
         sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: OCR_PROVIDER
+        value: tesseract
+      - key: OCR_LANGS
+        value: fra+eng
+      # Mémoire limitée sur les petites offres : une seule lecture OCR à la fois.
+      - key: OCR_CONCURRENCE
+        value: 1

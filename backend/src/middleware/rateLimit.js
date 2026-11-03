@@ -1,4 +1,5 @@
 const rateLimit = require('express-rate-limit');
+const { ipKeyGenerator } = require('express-rate-limit');
 
 // Anti brute-force sur la connexion : 15 tentatives / 15 min par IP.
 // Le message reste générique — ne jamais indiquer si c'est l'email ou le
@@ -47,4 +48,19 @@ const limiteurRenvoiCode = rateLimit({
   legacyHeaders: false,
 });
 
-module.exports = { limiteurConnexion, limiteurInscription, limiteurGlobal, limiteurVerification, limiteurRenvoiCode };
+// Anti « mail-bombing » : sans cela, n'importe qui peut inonder la boîte d'une
+// victime de liens de réinitialisation. On limite PAR ADRESSE E-MAIL visée (3 / heure),
+// quelle que soit l'IP — un attaquant qui change d'IP est quand même bloqué.
+const limiteurMotDePasseOublie = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 3,
+  keyGenerator: (req) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase().slice(0, 254) : '';
+    return email ? `mdp:${email}` : ipKeyGenerator(req.ip);
+  },
+  message: { message: "Si un compte existe avec cet email, un lien de réinitialisation vient d'être envoyé." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+module.exports = { limiteurMotDePasseOublie, limiteurConnexion, limiteurInscription, limiteurGlobal, limiteurVerification, limiteurRenvoiCode };

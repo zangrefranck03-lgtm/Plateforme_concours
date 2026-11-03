@@ -1,0 +1,15 @@
+# Mises à jour automatiques des dépendances, proposées sous forme de demandes
+# de fusion à RELIRE : un correctif de sécurité arrive vite, mais jamais en silence.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /backend
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }

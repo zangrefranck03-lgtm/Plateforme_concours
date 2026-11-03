@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api/client';
 
 const LIBELLES_STATUT = {
-  a_traiter: 'À traiter',
   en_cours: 'Traitement en cours',
   traite: 'Traitée',
   echec: 'Échec',
@@ -12,7 +11,7 @@ export default function Sources() {
   const [matieres, setMatieres] = useState([]);
   const [liste, setListe] = useState(null);
   const [progression, setProgression] = useState({});
-  const [form, setForm] = useState({ type: 'bibliotheque_fondateur', nom_fichier: '', matiere_id: '', cibles_extraction: '', pages_cibles: '' });
+  const [form, setForm] = useState({ type: 'bibliotheque_fondateur', nom_fichier: '', matiere_id: '' });
   const [fichier, setFichier] = useState(null);
   const [creation, setCreation] = useState(false);
   const [traitement, setTraitement] = useState(null);
@@ -78,12 +77,10 @@ export default function Sources() {
       const donnees = new FormData();
       donnees.append('type', form.type);
       if (form.matiere_id) donnees.append('matiere_id', form.matiere_id);
-      if (form.cibles_extraction) donnees.append('cibles_extraction', form.cibles_extraction);
-      if (form.pages_cibles) donnees.append('pages_cibles', form.pages_cibles);
       if (fichier) donnees.append('fichier', fichier);
       else donnees.append('nom_fichier', form.nom_fichier);
       await api.post('/sources/upload', donnees);
-      setForm({ type: 'bibliotheque_fondateur', nom_fichier: '', matiere_id: '', cibles_extraction: '', pages_cibles: '' });
+      setForm({ type: 'bibliotheque_fondateur', nom_fichier: '', matiere_id: '' });
       setFichier(null);
       rafraichir();
     } catch (err) {
@@ -156,14 +153,6 @@ export default function Sources() {
             {matieres.map((m) => <option key={m.id} value={m.id}>{m.nom}</option>)}
           </select>
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <input placeholder="Pages cibles (ex. 1-5, 8)" value={form.pages_cibles}
-            onChange={(e) => setForm((f) => ({ ...f, pages_cibles: e.target.value }))}
-            className="border border-encre-100 rounded-lg px-3 py-2 font-corps text-sm" />
-          <input placeholder="Questions cibles (ex. questions 1 à 50)" value={form.cibles_extraction}
-            onChange={(e) => setForm((f) => ({ ...f, cibles_extraction: e.target.value }))}
-            className="border border-encre-100 rounded-lg px-3 py-2 font-corps text-sm" />
-        </div>
         <button type="submit" disabled={creation} className="bg-encre text-papier font-corps font-semibold rounded-lg px-4 py-2 text-sm disabled:opacity-60">
           {creation ? 'Enregistrement...' : 'Enregistrer la source'}
         </button>
@@ -179,11 +168,6 @@ export default function Sources() {
               <div key={s.id} className="bg-white border border-encre-100 rounded-xl px-4 py-3 flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="font-corps font-medium text-encre text-sm truncate">{s.nom_fichier}</p>
-                  {(s.pages_cibles || s.cibles_extraction) && (
-                    <p className="font-corps text-xs text-ardoise mt-0.5">
-                      Ciblage : {s.pages_cibles ? `pages ${s.pages_cibles}` : ''}{s.pages_cibles && s.cibles_extraction ? ' · ' : ''}{s.cibles_extraction ? `questions ${s.cibles_extraction}` : ''}
-                    </p>
-                  )}
                   {!s.matiere_id && s.statut_traitement !== 'traite' && (
                     <select defaultValue="" onChange={(e) => associerMatiere(s.id, e.target.value)} className="mt-2 max-w-xs border border-encre-100 rounded-lg px-2 py-1.5 font-corps text-xs">
                       <option value="">Associer une matière pour traiter</option>
@@ -208,9 +192,7 @@ export default function Sources() {
                     </div>
                   ) : (
                     <p className="font-corps text-xs text-ardoise mt-0.5">
-                      {s.statut_traitement === 'a_traiter'
-                        ? 'À traiter — associe une matière puis clique « Traiter ».'
-                        : `${s.nb_questions_extraites} question(s) extraite(s) · ${LIBELLES_STATUT[s.statut_traitement] || s.statut_traitement}`}
+                      {s.nb_questions_extraites} question(s) extraite(s) · {LIBELLES_STATUT[s.statut_traitement] || s.statut_traitement}
                     </p>
                   )}
                 </div>

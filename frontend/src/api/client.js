@@ -1,4 +1,9 @@
-const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+// En production, l'adresse de l'API doit être configurée : retomber en silence sur
+// localhost enverrait les requêtes (et le jeton) au mauvais endroit.
+const BASE_URL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '' : 'http://localhost:3000/api');
+if (import.meta.env.PROD && !BASE_URL.startsWith('https://')) {
+  throw new Error("VITE_API_URL doit être une URL https en production.");
+}
 
 function recupererToken() {
   return localStorage.getItem('token');
@@ -10,11 +15,13 @@ async function requete(chemin, options = {}) {
   const entetes = { ...(estFormulaire ? {} : { 'Content-Type': 'application/json' }), ...options.headers };
   if (token) entetes.Authorization = `Bearer ${token}`;
 
-  const reponse = await fetch(`${BASE_URL}${chemin}`, { ...options, headers: entetes });
+  const reponse = await fetch(`${BASE_URL}${chemin}`, { ...options, headers: entetes, redirect: 'error', referrerPolicy: 'no-referrer' });
   const estJson = reponse.headers.get('content-type')?.includes('application/json');
   const corps = estJson ? await reponse.json() : null;
 
   if (!reponse.ok) {
+    // Session révoquée / expirée / compte désactivé : on oublie le jeton local.
+    if (reponse.status === 401 && token) localStorage.removeItem('token');
     const erreur = new Error(corps?.erreur || `Erreur ${reponse.status}`);
     erreur.statut = reponse.status;
     erreur.corps = corps;
