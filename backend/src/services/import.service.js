@@ -1,10 +1,37 @@
 const pool = require('../config/db');
 const { extraireTexte } = require('./extraction.service');
+const { analyserDocument } = require('./analyse-document.service');
 const { parserQuestions } = require('./parseur.service');
 const { extraireQuestionsIA } = require('./ia.service');
 const { enregistrerQuestions } = require('./questions.service');
 const { filtrerDoublons } = require('./doublons.service');
 const { preparerTextePourQuestions } = require('./ciblage-extraction.service');
+
+function normaliserPourRecherche(texte) {
+  return String(texte || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function rattacherPages(questions, texte) {
+  const pages = String(texte || '')
+    .split(/(?=\[Page\s+\d+\])/i)
+    .map((section) => {
+      const marqueur = /^\[Page\s+(\d+)\]/i.exec(section.trim());
+      return marqueur ? { page: `p.${marqueur[1]}`, texte: normaliserPourRecherche(section) } : null;
+    })
+    .filter(Boolean);
+
+  for (const question of questions) {
+    if (question.page_source || !question.enonce) continue;
+    const enonce = normaliserPourRecherche(question.enonce);
+    const page = pages.find((section) => enonce && section.texte.includes(enonce));
+    if (page) question.page_source = page.page;
+  }
+}
 
 // Résout le rattachement (matière → niveau, sous-thème) d'une source, en
 // retombant sur le sous-thème cible si la matière directe n'est pas renseignée.
@@ -89,11 +116,14 @@ async function traiterSource(sourceId, onProgression = () => {}) {
       pagesCibles: src.pages_cibles,
       ciblesExtraction: src.cibles_extraction,
     });
+    const analyse = analyserDocument(contenuCible.texte);
     let questions = parserQuestions(contenuCible.texte);
     let modele = 'import-structure';
 
     if (questions.length === 0) {
-      onProgression('ia', 'Format non structuré — extraction par IA…');
+      onProgression('ia', analyse.type === 'cours'
+        ? 'Document de cours détecté (aucune question) — génération par IA…'
+        : 'Format non structuré — extraction par IA…');
       const extraites = await extraireQuestionsIA(contenuCible.texte, {
         matiere_id: rattachement.matiereId,
         sous_theme_id: rattachement.sousThemeId,
@@ -114,12 +144,13 @@ async function traiterSource(sourceId, onProgression = () => {}) {
       await marquerEchec('Aucune question détectée dans ce fichier.');
       return { ok: false, statut: 422, erreur: 'Aucune question détectée dans ce fichier.' };
     }
+    rattacherPages(questions, contenuCible.texte);
 
     onProgression('enregistrement', 'Dédoublonnage et enregistrement…');
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const { uniques, doublons } = await filtrerDoublons(client, questions, rattachement.matiereId);
+      const { uniques, doublons, similaires } = await filtrerDoublons(client, questions, rattachement.matiereId);
       await enregistrerQuestions(client, uniques, {
         niveauId: rattachement.niveauId,
         matiereId: rattachement.matiereId,
@@ -130,11 +161,19 @@ async function traiterSource(sourceId, onProgression = () => {}) {
         typeTraitement: 'import',
       });
       await client.query(
-        'UPDATE sources SET statut_traitement = $1, nb_questions_extraites = $2 WHERE id = $3',
-        ['traite', uniques.length, sourceId]
+        'UPDATE sources SET statut_traitement = $1, nb_questions_extraites = $2, avertissements_extraction = $3 WHERE id = $4',
+        ['traite', uniques.length, JSON.stringify(extraction.avertissements || []), sourceId]
       );
       await client.query('COMMIT');
-      return { ok: true, nb: uniques.length, nb_doublons: doublons.length, modele };
+      return {
+        ok: true,
+        nb: uniques.length,
+        nb_doublons: doublons.length,
+        nb_similaires: similaires.length,
+        type_document: analyse.type,
+        avertissements_extraction: extraction.avertissements || [],
+        modele,
+      };
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;

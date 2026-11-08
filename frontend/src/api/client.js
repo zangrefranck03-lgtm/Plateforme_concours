@@ -13,14 +13,13 @@ async function requete(chemin, options = {}) {
   const token = recupererToken();
   const estFormulaire = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const entetes = { ...(estFormulaire ? {} : { 'Content-Type': 'application/json' }), ...options.headers };
-  if (token) entetes.Authorization = `Bearer ${token}`;
+  if (token) entetes.Authorization = 'Bearer ' + token;
 
   const reponse = await fetch(`${BASE_URL}${chemin}`, { ...options, headers: entetes, redirect: 'error', referrerPolicy: 'no-referrer' });
   const estJson = reponse.headers.get('content-type')?.includes('application/json');
   const corps = estJson ? await reponse.json() : null;
 
   if (!reponse.ok) {
-    // Session révoquée / expirée / compte désactivé : on oublie le jeton local.
     if (reponse.status === 401 && token) localStorage.removeItem('token');
     const erreur = new Error(corps?.erreur || `Erreur ${reponse.status}`);
     erreur.statut = reponse.status;
@@ -32,6 +31,13 @@ async function requete(chemin, options = {}) {
 
 export const api = {
   get: (chemin) => requete(chemin),
+  getBlob: async (chemin) => {
+    const token = recupererToken();
+    const entetes = token ? { Authorization: 'Bearer ' + token } : {};
+    const reponse = await fetch(`${BASE_URL}${chemin}`, { headers: entetes, redirect: 'error', referrerPolicy: 'no-referrer' });
+    if (!reponse.ok) throw new Error(`Erreur ${reponse.status}`);
+    return reponse.blob();
+  },
   post: (chemin, donnees) => requete(chemin, {
     method: 'POST',
     body: donnees instanceof FormData ? donnees : JSON.stringify(donnees)

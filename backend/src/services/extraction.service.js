@@ -1,6 +1,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { ocriser, creerWorkerOcr, reconnaitreAvecWorker } = require('./ocr.service');
+const { ocriser, creerWorkerOcr, reconnaitrePageAvecWorker, preparerImage } = require('./ocr.service');
+const { obtenirCorrecteur } = require('./correction-ocr.service');
 
 // Formats lus nativement, sans dépendance externe.
 const EXTENSIONS_TEXTE = new Set(['.txt', '.md', '.json', '.csv']);
@@ -107,17 +108,40 @@ async function extrairePdf(chemin, onProgression = () => {}) {
   const pagesConfigure = Number(process.env.OCR_PDF_MAX_PAGES || 500);
   const pagesMax = Number.isFinite(pagesConfigure) ? Math.max(1, pagesConfigure) : 500;
   const pages = [];
+  const confiancePages = [];
   const pagesTotal = Math.min(Number(document.length) || pagesMax, pagesMax);
   const worker = await creerWorkerOcr(configOcr);
   const debutOcr = Date.now();
+
+  // Correction prudente des fautes d'OCR (désactivable : OCR_CORRECTION=0).
+  // Un échec de chargement du dictionnaire ne doit jamais bloquer l'import.
+  let correcteur = null;
+  if (process.env.OCR_CORRECTION !== '0') {
+    try { correcteur = await obtenirCorrecteur(); } catch (err) {
+      avertissements.push(`Correction orthographique OCR indisponible : ${err.message}`);
+    }
+  }
+  let nbCorrections = 0;
+  const motsSuspects = new Set();
 
   try {
     let numeroPage = 0;
     for await (const image of document) {
       if (numeroPage >= pagesMax) break;
       numeroPage += 1;
-      const textePage = await reconnaitreAvecWorker(worker, image);
-      if (textePage) pages.push(`[Page ${numeroPage}]\n${textePage}`);
+      // Prétraitement (redressement EXIF, niveaux de gris, contraste, 2400 px)
+      // avant la reconnaissance : améliore la confiance moyenne sur les scans.
+      const { image: imagePreparee } = await preparerImage(image);
+      const { texte: textePage, confiance } = await reconnaitrePageAvecWorker(worker, imagePreparee);
+      confiancePages.push({ page: numeroPage, confiance });
+      let texteFinal = textePage;
+      if (texteFinal && correcteur) {
+        const corrige = correcteur.corrigerTexte(texteFinal);
+        texteFinal = corrige.texte;
+        nbCorrections += corrige.corrections.length;
+        for (const mot of corrige.suspects) motsSuspects.add(mot);
+      }
+      if (texteFinal) pages.push(`[Page ${numeroPage}]\n${texteFinal}`);
       const secondesEcoulees = Math.max((Date.now() - debutOcr) / 1000, 0.1);
       const estimation = Math.ceil((secondesEcoulees / numeroPage) * Math.max(pagesTotal - numeroPage, 0));
       onProgression('ocr', `OCR page ${numeroPage}/${pagesTotal}`, {
@@ -132,8 +156,24 @@ async function extrairePdf(chemin, onProgression = () => {}) {
     if (worker && typeof worker.terminate === 'function') await worker.terminate().catch(() => {});
   }
 
+  // Signale les pages dont la lecture est douteuse pour que la validation
+  // humaine s'y attarde (seuil réglable : OCR_CONFIANCE_MIN, 70 par défaut).
+  const seuilConfiance = Number(process.env.OCR_CONFIANCE_MIN || 70);
+  const pagesDouteuses = confiancePages.filter((p) => p.confiance !== null && p.confiance < seuilConfiance);
+  if (pagesDouteuses.length) {
+    const liste = pagesDouteuses.slice(0, 10).map((p) => `${p.page} (${p.confiance} %)`).join(', ');
+    const reste = pagesDouteuses.length > 10 ? ` et ${pagesDouteuses.length - 10} autres` : '';
+    avertissements.push(`Lecture OCR peu fiable, à vérifier : page ${liste}${reste}.`);
+  }
+
+  if (nbCorrections > 0) avertissements.push(`${nbCorrections} mot(s) corrigé(s) automatiquement après l'OCR.`);
+  if (motsSuspects.size > 0) {
+    const liste = [...motsSuspects].slice(0, 15).join(', ');
+    avertissements.push(`Mots inconnus laissés tels quels, à vérifier : ${liste}${motsSuspects.size > 15 ? '…' : ''}.`);
+  }
+
   const texteOcr = pages.join('\n\n').trim();
-  if (texteOcr) return { texte: [texteNatif, texteOcr].filter(Boolean).join('\n\n'), avertissements };
+  if (texteOcr) return { texte: [texteNatif, texteOcr].filter(Boolean).join('\n\n'), avertissements, confiancePages, motsSuspects: [...motsSuspects], nbCorrections };
   if (texteNatif) return { texte: texteNatif, avertissements };
   return { texte: null, avertissements, erreur: 'Aucun texte n’a pu être extrait du PDF, y compris par OCR.' };
 }

@@ -1,0 +1,45 @@
+{
+  "description": "Echantillon reproductible a relire manuellement avant toute comparaison OCR.",
+  "source": {
+    "fichier": "uploads/a5fed77f-8ddd-433f-a4e3-e31422ac706d.pdf",
+    "sha256": "e123cbb667c783cd7974222c2a058f795f8e46295e35bc8431ed337fd156ccba",
+    "pages": 243
+  },
+  "doublon_local": "uploads/eafbf590-28e6-489c-a70c-66b678de2967.pdf",
+  "pages": [
+    { "page": 1, "type": "a_annoter" },
+    { "page": 8, "type": "a_annoter" },
+    { "page": 16, "type": "a_annoter" },
+    { "page": 24, "type": "a_annoter" },
+    { "page": 32, "type": "a_annoter" },
+    { "page": 40, "type": "a_annoter" },
+    { "page": 48, "type": "a_annoter" },
+    { "page": 56, "type": "a_annoter" },
+    { "page": 64, "type": "a_annoter" },
+    { "page": 72, "type": "a_annoter" },
+    { "page": 80, "type": "a_annoter" },
+    { "page": 88, "type": "a_annoter" },
+    { "page": 96, "type": "a_annoter" },
+    { "page": 104, "type": "a_annoter" },
+    { "page": 112, "type": "a_annoter" },
+    { "page": 120, "type": "a_annoter" },
+    { "page": 128, "type": "a_annoter" },
+    { "page": 136, "type": "a_annoter" },
+    { "page": 144, "type": "a_annoter" },
+    { "page": 152, "type": "a_annoter" },
+    { "page": 160, "type": "a_annoter" },
+    { "page": 168, "type": "a_annoter" },
+    { "page": 176, "type": "a_annoter" },
+    { "page": 184, "type": "a_annoter" },
+    { "page": 192, "type": "a_annoter" },
+    { "page": 200, "type": "a_annoter" },
+    { "page": 208, "type": "a_annoter" },
+    { "page": 216, "type": "a_annoter" },
+    { "page": 224, "type": "a_annoter" },
+    { "page": 232, "type": "a_annoter" }
+  ],
+  "annotation": {
+    "statut": "a_faire",
+    "instruction": "Pour chaque page, saisir une transcription de reference relue et les erreurs acceptables avant de comparer les moteurs."
+  }
+}

@@ -28,8 +28,8 @@ async function enregistrerQuestions(client, questions, options) {
       `INSERT INTO questions
          (niveau_id, matiere_id, sous_theme_id, concours_id, session_concours_id, type_question_id, difficulte,
           enonce, choix, type_reponse, reponse_correcte, explication,
-          origine, source_id, score_confiance, statut)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'en_attente')
+          origine, source_id, page_source, doublon_probable_de, score_confiance, statut)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'en_attente')
        RETURNING id`,
       [
         niveauId,
@@ -46,6 +46,8 @@ async function enregistrerQuestions(client, questions, options) {
         q.explication,
         origine,
         sourceId || null,
+        q.page_source || null,
+        q.doublon_probable_de || null,
         q.score_confiance,
       ]
     );

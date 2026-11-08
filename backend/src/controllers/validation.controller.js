@@ -26,9 +26,9 @@ async function fileAttente(req, res) {
 
     const sql = `
       SELECT q.id, q.enonce, q.choix, q.type_reponse, q.reponse_correcte, q.explication,
-             q.origine, q.statut, q.score_confiance, q.page_source, q.date_creation,
-             n.code AS niveau, m.nom AS matiere, st.nom AS sous_theme,
-             s.nom_fichier AS source_fichier
+             q.origine, q.statut, q.score_confiance, q.page_source, q.doublon_probable_de, q.date_creation,
+             q.source_id, n.code AS niveau, m.nom AS matiere, st.nom AS sous_theme,
+             s.nom_fichier AS source_fichier, s.avertissements_extraction
       FROM questions q
       JOIN niveaux n ON n.id = q.niveau_id
       JOIN matieres m ON m.id = q.matiere_id

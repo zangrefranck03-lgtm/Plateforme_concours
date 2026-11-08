@@ -4,7 +4,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const router = express.Router();
-const { listerSources, creerSource, modifierSource } = require('../controllers/sources.controller');
+const { listerSources, creerSource, modifierSource, apercuSource } = require('../controllers/sources.controller');
 const { authRequis, adminRequis } = require('../middleware/auth');
 const { traiter, statutSource } = require('../controllers/import.controller');
 const { verifierSignatureFichier } = require('../middleware/verifierFichier');
@@ -64,6 +64,7 @@ const upload = multer({
 router.use(authRequis, adminRequis);
 
 router.get('/', listerSources);
+router.get('/:id/apercu', apercuSource);
 router.post('/', creerSource);
 router.post('/upload', upload.single('fichier'), verifierSignatureFichier, creerSource);
 router.post('/:id/traiter', traiter);

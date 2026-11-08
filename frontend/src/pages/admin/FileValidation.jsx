@@ -16,6 +16,7 @@ export default function FileValidation() {
   const [enEdition, setEnEdition] = useState(null);
   const [brouillon, setBrouillon] = useState({});
   const [action, setAction] = useState(null);
+  const [apercu, setApercu] = useState(null);
 
   function rafraichir(f = filtres) {
     const params = new URLSearchParams();
@@ -70,6 +71,18 @@ export default function FileValidation() {
     setBrouillon({ enonce: q.enonce, explication: q.explication || '' });
   }
 
+  async function ouvrirApercu(q) {
+    if (!q.source_id || !q.page_source) return;
+    const page = Number(String(q.page_source).replace(/\D/g, ''));
+    if (!Number.isInteger(page) || page < 1) return;
+    const blob = await api.getBlob(`/sources/${q.source_id}/apercu`);
+    const url = URL.createObjectURL(blob);
+    setApercu((ancien) => {
+      if (ancien?.url) URL.revokeObjectURL(ancien.url);
+      return { url, page, fichier: q.source_fichier };
+    });
+  }
+
   async function enregistrerModification(id) {
     setAction(id);
     try {
@@ -115,7 +128,7 @@ export default function FileValidation() {
       {questions === null ? null : questions.length === 0 ? (
         <p className="font-corps text-ardoise">Rien à valider pour ces critères.</p>
       ) : (
-        <div className="space-y-4 max-w-3xl">
+        <div className="space-y-4 max-w-5xl">
           {questions.map((q) => (
             <div key={q.id} className="bg-white border border-encre-100 rounded-2xl p-5">
               <div className="flex items-center gap-2 mb-2 flex-wrap">
@@ -125,6 +138,16 @@ export default function FileValidation() {
                 {q.source_fichier && (
                   <span className="font-corps text-xs bg-encre-100 text-encre-600 rounded-full px-2 py-0.5" title={q.source_fichier}>
                     📄 {q.source_fichier.length > 24 ? `${q.source_fichier.slice(0, 24)}…` : q.source_fichier}
+                  </span>
+                )}
+                {q.page_source && (
+                  <span className="font-corps text-xs bg-papier text-encre-600 rounded-full px-2 py-0.5">
+                    {q.page_source}
+                  </span>
+                )}
+                {q.doublon_probable_de && (
+                  <span className="font-corps text-xs bg-or-100 text-or-600 rounded-full px-2 py-0.5">
+                    Doublon probable à vérifier
                   </span>
                 )}
                 {q.score_confiance !== null && q.score_confiance !== undefined && (
@@ -178,8 +201,21 @@ export default function FileValidation() {
                     </div>
                   )}
                   {q.explication && <p className="font-corps text-xs text-ardoise italic mb-3">{q.explication}</p>}
+                  {q.avertissements_extraction?.length > 0 && (
+                    <div className="mb-3 rounded-lg bg-or-100/50 px-3 py-2 text-xs text-or-600">
+                      {q.avertissements_extraction.join(' ')}
+                    </div>
+                  )}
 
                   <div className="flex gap-2 mt-3">
+                    {q.source_id && q.page_source && (
+                      <button
+                        onClick={() => ouvrirApercu(q)}
+                        className="bg-papier text-encre font-corps text-sm font-semibold rounded-lg px-4 py-2"
+                      >
+                        Voir la page source
+                      </button>
+                    )}
                     <button
                       onClick={() => valider(q.id)} disabled={action === q.id}
                       className="bg-succes text-white font-corps text-sm font-semibold rounded-lg px-4 py-2 disabled:opacity-60"
@@ -203,6 +239,17 @@ export default function FileValidation() {
               )}
             </div>
           ))}
+        </div>
+      )}
+      {apercu && (
+        <div className="fixed inset-0 z-50 bg-encre/60 p-6" onClick={() => { URL.revokeObjectURL(apercu.url); setApercu(null); }}>
+          <div className="mx-auto flex h-full max-w-5xl flex-col rounded-2xl bg-white p-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-2 pb-2">
+              <span className="font-corps text-sm text-ardoise">{apercu.fichier} — page {apercu.page}</span>
+              <button onClick={() => { URL.revokeObjectURL(apercu.url); setApercu(null); }} className="font-corps text-sm text-erreur">Fermer</button>
+            </div>
+            <iframe title="Page source du document" src={`${apercu.url}#page=${apercu.page}`} className="min-h-0 flex-1 rounded-lg border border-encre-100" />
+          </div>
         </div>
       )}
     </div>

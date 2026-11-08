@@ -1,5 +1,7 @@
 const pool = require('../config/db');
 const fs = require('node:fs/promises');
+const path = require('node:path');
+const dossierUploads = path.resolve(process.cwd(), 'uploads');
 
 // GET /api/sources?statut_traitement=&matiere_id=
 async function listerSources(req, res) {
@@ -114,4 +116,29 @@ async function modifierSource(req, res) {
   }
 }
 
-module.exports = { listerSources, creerSource, modifierSource };
+async function apercuSource(req, res) {
+  try {
+    const result = await pool.query('SELECT chemin_stockage, type FROM sources WHERE id = $1', [req.params.id]);
+    if (result.rows.length === 0) return res.status(404).json({ erreur: 'Source introuvable' });
+    const source = result.rows[0];
+    if (source.type !== 'pdf' || !source.chemin_stockage) {
+      return res.status(404).json({ erreur: 'Aperçu PDF indisponible pour cette source' });
+    }
+    const cheminSource = path.resolve(source.chemin_stockage);
+    const cheminRelatif = path.relative(dossierUploads, cheminSource);
+    if (cheminRelatif.startsWith('..') || path.isAbsolute(cheminRelatif)) {
+      return res.status(403).json({ erreur: 'Aperçu source non autorisé' });
+    }
+    return res.sendFile(cheminSource, { headers: { 'Content-Disposition': 'inline' } }, (err) => {
+      if (err && !res.headersSent) {
+        console.error('Erreur lors de l’envoi de l’aperçu source :', err);
+        res.status(err.statusCode || 500).json({ erreur: 'Aperçu source indisponible' });
+      }
+    });
+  } catch (err) {
+    console.error('Erreur lors de la lecture de l’aperçu source :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
+module.exports = { listerSources, creerSource, modifierSource, apercuSource };

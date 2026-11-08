@@ -163,6 +163,7 @@ CREATE TABLE sources (
     estimation_secondes INTEGER,
     etape_traitement    VARCHAR(40),
     message_traitement  TEXT,
+    avertissements_extraction JSONB NOT NULL DEFAULT '[]'::jsonb,
     traitement_demarre_le TIMESTAMPTZ,
     traitement_maj_le   TIMESTAMPTZ,
     date_import         TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -196,6 +197,7 @@ CREATE TABLE questions (
     origine             origine_question NOT NULL DEFAULT 'manuel',
     source_id           UUID REFERENCES sources(id) ON DELETE SET NULL,
     page_source         VARCHAR(50),        -- ex: "p.12", pour retrouver le passage exact du document original
+    doublon_probable_de UUID REFERENCES questions(id) ON DELETE SET NULL,
     score_confiance      NUMERIC(3,2),       -- confiance IA entre 0 et 1, si applicable
 
     statut              statut_question NOT NULL DEFAULT 'en_attente',
@@ -209,6 +211,7 @@ CREATE TABLE questions (
 CREATE INDEX idx_questions_filtre ON questions(niveau_id, matiere_id, sous_theme_id);
 CREATE INDEX idx_questions_statut ON questions(statut);
 CREATE INDEX idx_questions_origine ON questions(origine);
+CREATE INDEX idx_questions_doublon_probable ON questions(doublon_probable_de);
 CREATE INDEX idx_questions_concours ON questions(concours_id, session_concours_id);
 
 -- File de validation admin : vue pratique

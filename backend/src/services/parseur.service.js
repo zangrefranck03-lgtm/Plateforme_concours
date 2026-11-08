@@ -34,7 +34,7 @@ function normaliserConfiance(valeur) {
 
 // Normalise un objet "brouillon" en question exploitable par la banque.
 // Renvoie null si l'énoncé ou la réponse correcte est absente.
-function construireQuestion({ enonce, choix, reponse_correcte, explication, difficulte, type_question, score_confiance }) {
+function construireQuestion({ enonce, choix, reponse_correcte, explication, difficulte, type_question, score_confiance, page_source }) {
   const enonceNettoye = String(enonce || '').trim();
   const reponse = String(reponse_correcte || '').trim();
   if (!enonceNettoye || !reponse) return null;
@@ -73,6 +73,7 @@ function construireQuestion({ enonce, choix, reponse_correcte, explication, diff
     difficulte: normaliserDifficulte(difficulte),
     type_question: typeQuestion,
     score_confiance: normaliserConfiance(score_confiance),
+    page_source: page_source || null,
   };
 }
 
@@ -94,6 +95,7 @@ function parserTexteBlocs(texte) {
   const blocs = texte.split(/\n\s*\n/);
 
   for (const bloc of blocs) {
+    const page = bloc.match(/\[Page\s+(\d+)\]/i)?.[1];
     let enonce = null;
     let reponse = null;
     let explication = null;
@@ -117,7 +119,7 @@ function parserTexteBlocs(texte) {
       else if (c) choix[c[1].toUpperCase()] = c[2];
     }
 
-    const question = construireQuestion({ enonce, choix, reponse_correcte: reponse, explication, difficulte });
+    const question = construireQuestion({ enonce, choix, reponse_correcte: reponse, explication, difficulte, page_source: page ? `p.${page}` : null });
     if (question) questions.push(question);
   }
 
@@ -128,6 +130,7 @@ function parserQcmNumerotes(texte) {
   const brouillons = [];
   const corriges = new Map();
   let courant = null;
+  let pageCourante = null;
 
   const finaliser = () => {
     if (!courant) return;
@@ -141,6 +144,12 @@ function parserQcmNumerotes(texte) {
   for (const ligneBrute of String(texte).split(/\r?\n/)) {
     const ligne = ligneBrute.trim();
     if (!ligne) continue;
+
+    const marqueurPage = /^\[Page\s+(\d+)\]/i.exec(ligne);
+    if (marqueurPage) {
+      pageCourante = `p.${marqueurPage[1]}`;
+      continue;
+    }
 
     const debutQuestion = /^(?:question\s*)?(\d{1,5})\s*[-.) :]\s*(.+)$/i.exec(ligne);
     const ligneCorrige = /^(?:question\s*)?(\d{1,5})\s*[-.) :]\s*([A-Ha-h](?:\s*[,/]\s*[A-Ha-h])*)\s*$/i.exec(ligne);
@@ -156,6 +165,7 @@ function parserQcmNumerotes(texte) {
         enonce: debutQuestion[2],
         choix: {},
         reponse_correcte: null,
+        page_source: pageCourante,
       };
     } else if (courant && choix) {
       courant.choix[choix[1].toUpperCase()] = choix[2].trim();
