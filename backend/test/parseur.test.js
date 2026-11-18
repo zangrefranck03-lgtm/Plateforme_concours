@@ -159,3 +159,53 @@ test('associe les réponses multiples d’un corrigé séparé', () => {
 test('un texte vide ne produit aucune question', () => {
   assert.deepEqual(parserQuestions('   '), []);
 });
+
+test('associe un corrige situe sur une autre page', () => {
+  const texte = [
+    '[Page 30]',
+    '1. Quelle ville est au Burkina Faso ?',
+    'A. Ouagadougou',
+    'B. Bamako',
+    '[Page 31]',
+    'CORRIGE',
+    '1 - A',
+  ].join('\n');
+
+  const question = parserQuestions(texte)[0];
+  assert.equal(question.reponse_correcte, 'A');
+  assert.equal(question.page_source, 'p.30');
+});
+
+test('parse les choix QCM places sur la meme ligne que la question', () => {
+  const questions = parserQuestions([
+    '63. Quel pays n\'est pas membre du groupe C4 ? a) Mali b) Togo c) Niger d) Tchad',
+    '64. Quel age a le soleil ? a) 5 milliards b) 500 milliards c) 50 millions d) 500 millions',
+    'CORRIGE',
+    '63 - B',
+    '64 - A',
+  ].join('\n'));
+
+  assert.equal(questions.length, 2);
+  assert.equal(questions[0].enonce, "Quel pays n'est pas membre du groupe C4 ?");
+  assert.equal(questions[0].choix.C, 'Niger');
+  assert.equal(questions[0].reponse_correcte, 'B');
+});
+
+test('regroupe les choix qui se poursuivent sur plusieurs lignes', () => {
+  const questions = parserQuestions([
+    '10. Quel est le bon enonce ?',
+    'A. Premiere partie du choix qui se poursuit',
+    'sur la ligne suivante et reste dans le choix A.',
+    'B. Deuxieme choix',
+    'C. Troisieme choix en deux lignes',
+    'avec un complement important.',
+    'D. Quatrieme choix',
+    'CORRIGE',
+    '10 - A',
+  ].join('\n'));
+
+  assert.equal(questions.length, 1);
+  assert.match(questions[0].choix.A, /ligne suivante/);
+  assert.match(questions[0].choix.C, /complement important/);
+  assert.equal(questions[0].reponse_correcte, 'A');
+});

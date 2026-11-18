@@ -32,6 +32,30 @@ function normaliserConfiance(valeur) {
   return Math.min(1, Math.max(0, valeur));
 }
 
+function normaliserReponseCourte(valeur) {
+  const brut = String(valeur || '').trim().toUpperCase();
+  const lettres = brut.match(/[A-H]/g);
+  if (!lettres || /[^A-H, /+etou]/i.test(brut)) return null;
+  return [...new Set(lettres)].join(',');
+}
+
+function extraireChoixEnLigne(texte) {
+  const brut = String(texte || '').trim();
+  const positions = [...brut.matchAll(/(?:^|\s)\(?([A-Ha-h])(?:\)|[.:;-])\s+/g)]
+    .map((match) => ({ lettre: match[1].toUpperCase(), index: match.index + match[0].search(/\(?[A-Ha-h](?:\)|[.:;-])/i) }));
+  if (positions.length < 2) return null;
+
+  const enonce = brut.slice(0, positions[0].index).trim();
+  const choix = {};
+  positions.forEach((position, index) => {
+    const debut = position.index + (brut.slice(position.index).match(/^\(?[A-Ha-h](?:\)|[.:;-])\s*/)?.[0].length || 0);
+    const fin = positions[index + 1]?.index ?? brut.length;
+    const valeur = brut.slice(debut, fin).trim();
+    if (valeur) choix[position.lettre] = valeur;
+  });
+  return enonce && Object.keys(choix).length >= 2 ? { enonce, choix } : null;
+}
+
 // Normalise un objet "brouillon" en question exploitable par la banque.
 // Renvoie null si l'énoncé ou la réponse correcte est absente.
 function construireQuestion({ enonce, choix, reponse_correcte, explication, difficulte, type_question, score_confiance, page_source }) {
@@ -131,6 +155,7 @@ function parserQcmNumerotes(texte) {
   const corriges = new Map();
   let courant = null;
   let pageCourante = null;
+  let dernierChoix = null;
 
   const finaliser = () => {
     if (!courant) return;
@@ -152,30 +177,43 @@ function parserQcmNumerotes(texte) {
     }
 
     const debutQuestion = /^(?:question\s*)?(\d{1,5})\s*[-.) :]\s*(.+)$/i.exec(ligne);
-    const ligneCorrige = /^(?:question\s*)?(\d{1,5})\s*[-.) :]\s*([A-Ha-h](?:\s*[,/]\s*[A-Ha-h])*)\s*$/i.exec(ligne);
+    const ligneCorrige = /^(?:question\s*)?(\d{1,5})\s*[-.) :]\s*(?:r[eé]ponse\s*[:.)-]?\s*)?([A-Ha-h](?:\s*(?:[,/+]|\s+et\s+|\s+ou\s+)[A-Ha-h])*)\s*$/i.exec(ligne);
     const choix = /^(?:\(?)([A-Ha-h])(?:\)|[.:;-])\s*(.+)$/.exec(ligne);
     const reponse = /^(?:r[eé]ponse|bonne\s+r[eé]ponse|corrig[eé]|r)\s*[:.)-]\s*(.+)$/i.exec(ligne);
 
-    if (ligneCorrige) {
-      corriges.set(ligneCorrige[1], ligneCorrige[2].replace(/[\s/]+/g, ','));
+    if (ligneCorrige && !/[?¿]/.test(ligne) && ligne.length <= 40) {
+      const reponseCourte = normaliserReponseCourte(ligneCorrige[2]);
+      if (reponseCourte) corriges.set(ligneCorrige[1], reponseCourte);
     } else if (debutQuestion) {
       finaliser();
+      const inline = extraireChoixEnLigne(debutQuestion[2]);
       courant = {
         numero: debutQuestion[1],
-        enonce: debutQuestion[2],
-        choix: {},
+        enonce: inline?.enonce || debutQuestion[2],
+        choix: inline?.choix || {},
         reponse_correcte: null,
         page_source: pageCourante,
       };
+      dernierChoix = inline ? Object.keys(inline.choix).at(-1) : null;
     } else if (courant && choix) {
-      courant.choix[choix[1].toUpperCase()] = choix[2].trim();
+      dernierChoix = choix[1].toUpperCase();
+      courant.choix[dernierChoix] = choix[2].trim();
     } else if (courant && reponse) {
-      courant.reponse_correcte = reponse[1].trim();
-    } else if (courant && !courant.reponse_correcte && Object.keys(courant.choix).length === 0) {
-      courant.enonce += ` ${ligne}`;
+      courant.reponse_correcte = normaliserReponseCourte(reponse[1]) || reponse[1].trim();
+    } else if (courant && !/^(?:corrig[eé]|correction|r[eé]ponses?|bonne[s]?\s+r[eé]ponse)/i.test(ligne)) {
+      if (dernierChoix && courant.choix[dernierChoix]) {
+        courant.choix[dernierChoix] += ` ${ligne}`;
+      } else if (!courant.reponse_correcte && Object.keys(courant.choix).length === 0) {
+        courant.enonce += ` ${ligne}`;
+      }
     }
   }
   finaliser();
+  for (const brouillon of brouillons) {
+    if (!brouillon.reponse_correcte && corriges.has(brouillon.numero)) {
+      brouillon.reponse_correcte = corriges.get(brouillon.numero);
+    }
+  }
   return brouillons.map((brouillon) => construireQuestion(brouillon)).filter(Boolean);
 }
 

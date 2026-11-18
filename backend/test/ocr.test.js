@@ -77,3 +77,19 @@ test('ocriser applique le mode de segmentation Tesseract configuré', async () =
     else process.env.OCR_PSM = ancienPsm;
   }
 });
+
+test('creerWorkerOcr explique comment corriger un modèle OCR inaccessible', async () => {
+  const tesseract = require('tesseract.js');
+  const originalCreateWorker = tesseract.createWorker;
+  tesseract.createWorker = async () => { throw new Error('language data missing'); };
+
+  try {
+    const { creerWorkerOcr } = require('../src/services/ocr.service');
+    await assert.rejects(
+      () => creerWorkerOcr({ fournisseur: 'tesseract', langues: ['fra'], psm: 6 }),
+      /Modèles OCR absents.*npm install.*@tesseract\.js-data\/fra/
+    );
+  } finally {
+    tesseract.createWorker = originalCreateWorker;
+  }
+});

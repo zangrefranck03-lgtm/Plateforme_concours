@@ -84,7 +84,18 @@ async function ocriser(chemin) {
 async function creerWorkerOcr(config = fournisseurConfigure()) {
   if (!config || config.fournisseur !== 'tesseract') return null;
   const { createWorker } = require('tesseract.js');
-  const worker = await createWorker(config.langues.join('+'));
+  let worker;
+  try {
+    worker = await createWorker(config.langues.join('+'));
+  } catch (err) {
+    const langues = config.langues.join(', ');
+    const message = String(err?.message || err);
+    throw new Error(
+      `Modèles OCR absents ou inaccessibles (${langues}). ` +
+      `Installez-les avec « npm install @tesseract.js-data/fra @tesseract.js-data/eng » ` +
+      `ou configurez un fournisseur OCR distant. Détail : ${message}`
+    );
+  }
   if (typeof worker.setParameters === 'function') {
     await worker.setParameters({ tessedit_pageseg_mode: String(config.psm) });
   }

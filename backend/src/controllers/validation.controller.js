@@ -26,14 +26,17 @@ async function fileAttente(req, res) {
 
     const sql = `
       SELECT q.id, q.enonce, q.choix, q.type_reponse, q.reponse_correcte, q.explication,
-             q.origine, q.statut, q.score_confiance, q.page_source, q.doublon_probable_de, q.date_creation,
-             q.source_id, n.code AS niveau, m.nom AS matiere, st.nom AS sous_theme,
-             s.nom_fichier AS source_fichier, s.avertissements_extraction
+             q.origine, q.statut, q.score_confiance, q.page_source, q.date_creation,
+             q.source_id, q.doublon_probable_de, qd.enonce AS doublon_enonce,
+             n.code AS niveau, m.nom AS matiere, st.nom AS sous_theme,
+             s.nom_fichier AS source_fichier,
+             (s.chemin_stockage ILIKE '%.pdf') AS source_est_pdf
       FROM questions q
       JOIN niveaux n ON n.id = q.niveau_id
       JOIN matieres m ON m.id = q.matiere_id
       LEFT JOIN sous_themes st ON st.id = q.sous_theme_id
       LEFT JOIN sources s ON s.id = q.source_id
+      LEFT JOIN questions qd ON qd.id = q.doublon_probable_de
       WHERE ${conditions.join(' AND ')}
       ORDER BY q.date_creation ASC
     `;

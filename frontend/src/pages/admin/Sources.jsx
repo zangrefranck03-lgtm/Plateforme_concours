@@ -11,7 +11,7 @@ export default function Sources() {
   const [matieres, setMatieres] = useState([]);
   const [liste, setListe] = useState(null);
   const [progression, setProgression] = useState({});
-  const [form, setForm] = useState({ type: 'bibliotheque_fondateur', nom_fichier: '', matiere_id: '' });
+  const [form, setForm] = useState({ type: 'bibliotheque_fondateur', nom_fichier: '', matiere_id: '', pages_cibles: '', cibles_extraction: '' });
   const [fichier, setFichier] = useState(null);
   const [creation, setCreation] = useState(false);
   const [traitement, setTraitement] = useState(null);
@@ -77,10 +77,12 @@ export default function Sources() {
       const donnees = new FormData();
       donnees.append('type', form.type);
       if (form.matiere_id) donnees.append('matiere_id', form.matiere_id);
+      if (form.pages_cibles.trim()) donnees.append('pages_cibles', form.pages_cibles.trim());
+      if (form.cibles_extraction.trim()) donnees.append('cibles_extraction', form.cibles_extraction.trim());
       if (fichier) donnees.append('fichier', fichier);
       else donnees.append('nom_fichier', form.nom_fichier);
       await api.post('/sources/upload', donnees);
-      setForm({ type: 'bibliotheque_fondateur', nom_fichier: '', matiere_id: '' });
+      setForm({ type: 'bibliotheque_fondateur', nom_fichier: '', matiere_id: '', pages_cibles: '', cibles_extraction: '' });
       setFichier(null);
       rafraichir();
     } catch (err) {
@@ -153,6 +155,29 @@ export default function Sources() {
             {matieres.map((m) => <option key={m.id} value={m.id}>{m.nom}</option>)}
           </select>
         </div>
+        <div className="grid gap-3 md:grid-cols-2">
+          <label className="font-corps text-xs text-ardoise">
+            <span className="font-semibold text-encre">Pages a analyser</span>
+            <input
+              value={form.pages_cibles}
+              onChange={(e) => setForm((f) => ({ ...f, pages_cibles: e.target.value }))}
+              placeholder="Ex. 20-45, 80"
+              className="mt-1 w-full border border-encre-100 rounded-lg px-3 py-2 font-corps text-sm"
+            />
+          </label>
+          <label className="font-corps text-xs text-ardoise">
+            <span className="font-semibold text-encre">Questions ou sections</span>
+            <input
+              value={form.cibles_extraction}
+              onChange={(e) => setForm((f) => ({ ...f, cibles_extraction: e.target.value }))}
+              placeholder="Ex. questions 1 a 50, culture generale"
+              className="mt-1 w-full border border-encre-100 rounded-lg px-3 py-2 font-corps text-sm"
+            />
+          </label>
+        </div>
+        <p className="font-corps text-xs text-ardoise">
+          Laisse vide pour analyser tout le document. Pour un scan volumineux, indique les pages qui contiennent les QCM.
+        </p>
         <button type="submit" disabled={creation} className="bg-encre text-papier font-corps font-semibold rounded-lg px-4 py-2 text-sm disabled:opacity-60">
           {creation ? 'Enregistrement...' : 'Enregistrer la source'}
         </button>

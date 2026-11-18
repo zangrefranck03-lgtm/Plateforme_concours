@@ -1,7 +1,5 @@
 const pool = require('../config/db');
 const fs = require('node:fs/promises');
-const path = require('node:path');
-const dossierUploads = path.resolve(process.cwd(), 'uploads');
 
 // GET /api/sources?statut_traitement=&matiere_id=
 async function listerSources(req, res) {
@@ -116,29 +114,41 @@ async function modifierSource(req, res) {
   }
 }
 
-async function apercuSource(req, res) {
+// GET /api/sources/:id/page/:numero — image PNG d'une page du PDF source, pour
+// que la validation humaine compare la question extraite au document d'origine.
+// Réservé aux admins (la route est derrière adminRequis). Le fichier lu est
+// toujours celui enregistré pour la source, jamais un chemin fourni par le client.
+const path = require('node:path');
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function pageSource(req, res) {
   try {
-    const result = await pool.query('SELECT chemin_stockage, type FROM sources WHERE id = $1', [req.params.id]);
-    if (result.rows.length === 0) return res.status(404).json({ erreur: 'Source introuvable' });
-    const source = result.rows[0];
-    if (source.type !== 'pdf' || !source.chemin_stockage) {
-      return res.status(404).json({ erreur: 'Aperçu PDF indisponible pour cette source' });
+    const { id } = req.params;
+    const numero = Number(req.params.numero);
+    if (!UUID.test(id) || !Number.isInteger(numero) || numero < 1) {
+      return res.status(400).json({ erreur: 'Paramètres invalides' });
     }
-    const cheminSource = path.resolve(source.chemin_stockage);
-    const cheminRelatif = path.relative(dossierUploads, cheminSource);
-    if (cheminRelatif.startsWith('..') || path.isAbsolute(cheminRelatif)) {
-      return res.status(403).json({ erreur: 'Aperçu source non autorisé' });
+    const result = await pool.query('SELECT chemin_stockage FROM sources WHERE id = $1', [id]);
+    const chemin = result.rows[0]?.chemin_stockage;
+    if (!chemin) return res.status(404).json({ erreur: 'Source introuvable' });
+
+    const dossierUploads = path.resolve(process.cwd(), 'uploads');
+    const complet = path.resolve(chemin);
+    if (!complet.startsWith(dossierUploads + path.sep) || path.extname(complet).toLowerCase() !== '.pdf') {
+      return res.status(404).json({ erreur: 'Aperçu disponible uniquement pour les PDF importés' });
     }
-    return res.sendFile(cheminSource, { headers: { 'Content-Disposition': 'inline' } }, (err) => {
-      if (err && !res.headersSent) {
-        console.error('Erreur lors de l’envoi de l’aperçu source :', err);
-        res.status(err.statusCode || 500).json({ erreur: 'Aperçu source indisponible' });
-      }
-    });
+    try { await fs.access(complet); } catch { return res.status(404).json({ erreur: 'Fichier source introuvable' }); }
+
+    const { pdf } = await import('pdf-to-img');
+    const document = await pdf(complet, { scale: 1.5, docInitParams: { disableWorker: true } });
+    if (numero > document.length) return res.status(404).json({ erreur: 'Page inexistante' });
+    const image = await document.getPage(numero);
+    res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=3600' });
+    return res.send(image);
   } catch (err) {
-    console.error('Erreur lors de la lecture de l’aperçu source :', err);
-    res.status(500).json({ erreur: 'Erreur serveur' });
+    console.error('Erreur lors du rendu de la page source :', err);
+    return res.status(500).json({ erreur: 'Erreur serveur' });
   }
 }
 
-module.exports = { listerSources, creerSource, modifierSource, apercuSource };
+module.exports = { listerSources, creerSource, modifierSource, pageSource };

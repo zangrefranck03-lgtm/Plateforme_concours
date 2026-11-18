@@ -31,6 +31,7 @@ async function extrairePdf(chemin, onProgression = () => {}) {
   let texteNatif = '';
   let texteNatifBrut = '';
   let nbPages = 0;
+  let pagesNatives = null; // [{ num, texte }] : texte natif page par page
   const avertissements = [];
   let erreurNative = null;
   let parser;
@@ -42,6 +43,12 @@ async function extrairePdf(chemin, onProgression = () => {}) {
       .replace(/--\s*\d+\s+of\s+\d+\s*--/gi, '')
       .trim();
     nbPages = Number(donnees.numpages ?? donnees.numPages ?? donnees.total) || 0;
+    if (Array.isArray(donnees.pages)) {
+      pagesNatives = donnees.pages.map((p) => ({
+        num: Number(p.num),
+        texte: String(p.text || '').replace(/--\s*\d+\s+of\s+\d+\s*--/gi, '').trim(),
+      }));
+    }
   } catch (err) {
     erreurNative = err;
   } finally {
@@ -60,10 +67,19 @@ async function extrairePdf(chemin, onProgression = () => {}) {
     ? texteNatif.length >= nbPages * seuilParPageValide
     : texteNatif.length >= seuilAbsoluValide;
   if (texteNatifSuffisant) {
-    if (nbPages > 1 && /--\s*\d+\s+of\s+\d+\s*--/i.test(texteNatifBrut)) {
+    // Pages sans texte (scannées) dans un document majoritairement textuel : on le signale.
+    const pagesSansTexte = pagesNatives ? pagesNatives.filter((p) => p.texte.length < 30) : [];
+    if (nbPages > 1 && pagesNatives && pagesSansTexte.length > 0) {
+      avertissements.push(`OCR non configuré pour les pages scannées (exemple : page ${pagesSansTexte[0].num}), texte natif conservé.`);
+    } else if (nbPages > 1 && !pagesNatives && /--\s*\d+\s+of\s+\d+\s*--/i.test(texteNatifBrut)) {
       avertissements.push('OCR non configuré pour les pages scannées (exemple : page 2), texte natif conservé.');
     }
-    return { texte: texteNatif, avertissements };
+    // Repères « [Page N] » : permettent le ciblage par pages et l'affichage de la page source.
+    const pagesAvecTexteNatif = pagesNatives ? pagesNatives.filter((p) => p.texte) : [];
+    const texteRepere = pagesAvecTexteNatif.length
+      ? pagesAvecTexteNatif.map((p) => `[Page ${p.num}]\n${p.texte}`).join('\n\n')
+      : texteNatif;
+    return { texte: texteRepere, avertissements };
   }
 
   const configOcr = require('./ocr.service').fournisseurConfigure();
