@@ -13,6 +13,11 @@ const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
+if (process.env.NODE_ENV !== 'production') {
+  for (const origin of ['http://localhost:5173', 'http://127.0.0.1:5173']) {
+    if (!allowedOrigins.includes(origin)) allowedOrigins.push(origin);
+  }
+}
 
 // Nombre de proxys de confiance devant l'API (Render = 1). SANS cela, derrière un
 // proxy, tous les visiteurs partagent l'adresse IP du proxy : le limiteur de débit
