@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../../api/client';
 import RevelationBadge from '../../components/RevelationBadge';
 
 export default function Revisions() {
+  const [searchParams] = useSearchParams();
   const [questions, setQuestions] = useState(null);
   const [index, setIndex] = useState(0);
   const [reponseChoisie, setReponseChoisie] = useState('');
@@ -12,10 +14,11 @@ export default function Revisions() {
   const [erreur, setErreur] = useState('');
   const [niveaux, setNiveaux] = useState([]);
   const [matieres, setMatieres] = useState([]);
-  const [niveauId, setNiveauId] = useState('');
-  const [matiereId, setMatiereId] = useState('');
+  const [niveauId, setNiveauId] = useState(() => searchParams.get('niveau_id') || '');
+  const [matiereId, setMatiereId] = useState(() => searchParams.get('matiere_id') || '');
+  const [sousThemeId, setSousThemeId] = useState(() => searchParams.get('sous_theme_id') || '');
 
-  async function chargerQuestions(niveau = niveauId, matiere = matiereId) {
+  async function chargerQuestions(niveau = niveauId, matiere = matiereId, sousTheme = sousThemeId) {
     setErreur('');
     setQuestions(null);
     setIndex(0);
@@ -24,6 +27,7 @@ export default function Revisions() {
     const params = new URLSearchParams({ limite: '20' });
     if (niveau) params.set('niveau_id', niveau);
     if (matiere) params.set('matiere_id', matiere);
+    if (sousTheme) params.set('sous_theme_id', sousTheme);
     try {
       setQuestions(await api.get(`/revisions/aujourdhui?${params.toString()}`));
     } catch (err) {
@@ -33,7 +37,7 @@ export default function Revisions() {
 
   useEffect(() => {
     api.get('/niveaux').then(setNiveaux);
-    chargerQuestions();
+    chargerQuestions(niveauId, matiereId, sousThemeId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -66,26 +70,30 @@ export default function Revisions() {
   }
 
   const barreFiltres = (
-    <div className="flex gap-2 mb-4">
+    <div className="flex flex-col gap-2 mb-4 sm:flex-row">
       <select
         value={niveauId}
         onChange={(e) => {
-          setNiveauId(e.target.value);
+          const nouveauNiveau = e.target.value;
+          setNiveauId(nouveauNiveau);
           setMatiereId('');
-          chargerQuestions(e.target.value, '');
+          setSousThemeId('');
+          chargerQuestions(nouveauNiveau, '', '');
         }}
-        className="flex-1 rounded-lg border border-encre-100 px-3 py-2 font-corps text-sm bg-white focus:outline-none focus:ring-2 focus:ring-or"
+        className="w-full min-w-0 rounded-lg border border-encre-100 px-3 py-2 font-corps text-sm bg-white focus:outline-none focus:ring-2 focus:ring-or sm:flex-1"
       >
-        <option value="">Tous les niveaux</option>
+        <option value="">Tous les niveaux de concours</option>
         {niveaux.map((n) => <option key={n.id} value={n.id}>{n.nom}</option>)}
       </select>
       <select
         value={matiereId}
         onChange={(e) => {
-          setMatiereId(e.target.value);
-          chargerQuestions(niveauId, e.target.value);
+          const nouvelleMatiere = e.target.value;
+          setMatiereId(nouvelleMatiere);
+          setSousThemeId('');
+          chargerQuestions(niveauId, nouvelleMatiere, '');
         }}
-        className="flex-1 rounded-lg border border-encre-100 px-3 py-2 font-corps text-sm bg-white focus:outline-none focus:ring-2 focus:ring-or"
+        className="w-full min-w-0 rounded-lg border border-encre-100 px-3 py-2 font-corps text-sm bg-white focus:outline-none focus:ring-2 focus:ring-or sm:flex-1"
       >
         <option value="">Toutes les matières</option>
         {matieres.map((m) => <option key={m.id} value={m.id}>{m.nom}</option>)}
@@ -115,8 +123,25 @@ export default function Revisions() {
       <div className="px-5 py-6">
         {barreFiltres}
         <div className="text-center mt-12">
-          <p className="font-display font-semibold text-xl text-encre">Rien à réviser pour l'instant</p>
-          <p className="font-corps text-ardoise mt-2">Reviens plus tard, ou passe un examen blanc pour découvrir de nouvelles questions.</p>
+          <p className="font-display font-semibold text-xl text-encre">
+            {sousThemeId ? 'Aucune question disponible pour ce thème' : "Rien à réviser pour l'instant"}
+          </p>
+          <p className="font-corps text-ardoise mt-2">
+            {sousThemeId
+              ? 'Ce thème ne contient pas encore de question validée pour le niveau choisi.'
+              : 'Reviens plus tard, ou passe un examen blanc pour découvrir de nouvelles questions.'}
+          </p>
+          {sousThemeId && (
+            <button
+              onClick={() => {
+                setSousThemeId('');
+                chargerQuestions(niveauId, matiereId, '');
+              }}
+              className="mt-4 font-corps text-sm font-semibold text-encre underline underline-offset-4"
+            >
+              Élargir aux autres thèmes
+            </button>
+          )}
         </div>
       </div>
     );

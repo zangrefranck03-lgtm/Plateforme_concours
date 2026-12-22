@@ -53,7 +53,7 @@ export default function Examens() {
           {erreur && <p className="text-sm font-corps text-erreur bg-erreur/10 rounded-lg px-3 py-2">{erreur}</p>}
 
           <label className="block">
-            <span className="font-corps text-sm text-encre-600 font-medium">Niveau</span>
+            <span className="font-corps text-sm text-encre-600 font-medium">Niveau du concours visé</span>
             <select
               value={niveauId} onChange={(e) => setNiveauId(e.target.value)}
               className="mt-1 w-full rounded-lg border border-encre-100 px-3 py-2 font-corps"

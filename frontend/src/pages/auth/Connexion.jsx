@@ -49,8 +49,8 @@ export default function Connexion() {
   return (
     <div className="min-h-screen grid lg:grid-cols-2 bg-papier">
       <div className="hidden lg:flex flex-col justify-end p-14 bg-gradient-to-br from-encre-900 to-encre-600 text-white">
-        <p className="text-5xl font-extrabold leading-tight max-w-md">Prépare ton BEPC, ton BAC ou ta Licence.</p>
-        <p className="mt-4 text-encre-100">Révisions quotidiennes et examens blancs.</p>
+        <p className="text-5xl font-extrabold leading-tight max-w-md">Prépare le concours professionnel que tu vises.</p>
+        <p className="mt-4 text-encre-100">Révisions quotidiennes et examens blancs au niveau du concours choisi.</p>
       </div>
       <div className="w-full max-w-sm m-auto px-6 py-10">
         <div className="text-center mb-8">

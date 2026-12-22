@@ -2,15 +2,19 @@ const pool = require('../config/db');
 const { evaluerReponse } = require('../utils/evaluation');
 const { verifierEtAttribuerBadges } = require('../utils/badges');
 
-// GET /api/revisions/aujourdhui?niveau_id=&matiere_id=&limite=20
+// GET /api/revisions/aujourdhui?niveau_id=&matiere_id=&sous_theme_id=&limite=20
 // Renvoie en priorité les questions dues aujourd'hui (progression_utilisateur.
 // prochaine_revision_date <= aujourd'hui), puis complète avec des questions
 // validées jamais vues, jusqu'à la limite demandée. 100% algorithmique,
 // aucun appel IA — conforme au principe directeur du projet.
 async function fileDuJour(req, res) {
   try {
-    let { niveau_id, matiere_id } = req.query;
+    let { niveau_id, matiere_id, sous_theme_id } = req.query;
     const limite = Math.min(parseInt(req.query.limite, 10) || 20, 100);
+
+    if (sous_theme_id && !/^\d+$/.test(sous_theme_id)) {
+      return res.status(400).json({ erreur: 'sous_theme_id doit être un identifiant numérique valide' });
+    }
 
     // À défaut de niveau explicite dans la requête, on retombe sur
     // l'objectif concours du candidat (s'il en a défini un) — le
@@ -22,11 +26,22 @@ async function fileDuJour(req, res) {
       if (objectif.rows.length > 0) niveau_id = objectif.rows[0].niveau_id;
     }
 
-    const filtreNiveau = niveau_id ? 'AND q.niveau_id = $2' : '';
-    const filtreMatiere = matiere_id ? `AND q.matiere_id = $${niveau_id ? 3 : 2}` : '';
-    const paramsDues = [req.user.id];
-    if (niveau_id) paramsDues.push(niveau_id);
-    if (matiere_id) paramsDues.push(matiere_id);
+    const filtresQuestions = [];
+    const valeursFiltres = [];
+    if (niveau_id) {
+      valeursFiltres.push(niveau_id);
+      filtresQuestions.push(`q.niveau_id = $${valeursFiltres.length + 1}`);
+    }
+    if (matiere_id) {
+      valeursFiltres.push(matiere_id);
+      filtresQuestions.push(`q.matiere_id = $${valeursFiltres.length + 1}`);
+    }
+    if (sous_theme_id) {
+      valeursFiltres.push(sous_theme_id);
+      filtresQuestions.push(`q.sous_theme_id = $${valeursFiltres.length + 1}`);
+    }
+    const filtreQuestions = filtresQuestions.map((filtre) => `AND ${filtre}`).join('\n         ');
+    const paramsDues = [req.user.id, ...valeursFiltres];
 
     const dues = await pool.query(
       `SELECT q.id, q.enonce, q.choix, q.type_reponse, q.difficulte,
@@ -35,7 +50,7 @@ async function fileDuJour(req, res) {
        JOIN questions q ON q.id = pu.question_id
        WHERE pu.utilisateur_id = $1 AND q.statut = 'validee'
          AND pu.prochaine_revision_date <= CURRENT_DATE
-         ${filtreNiveau} ${filtreMatiere}
+         ${filtreQuestions}
        ORDER BY pu.prochaine_revision_date ASC
        LIMIT ${limite}`,
       paramsDues
@@ -45,16 +60,12 @@ async function fileDuJour(req, res) {
 
     if (questions.length < limite) {
       const restant = limite - questions.length;
-      const filtreNiveauNeuves = niveau_id ? 'AND q.niveau_id = $2' : '';
-      const filtreMatiereNeuves = matiere_id ? `AND q.matiere_id = $${niveau_id ? 3 : 2}` : '';
-      const paramsNeuves = [req.user.id];
-      if (niveau_id) paramsNeuves.push(niveau_id);
-      if (matiere_id) paramsNeuves.push(matiere_id);
+      const paramsNeuves = [req.user.id, ...valeursFiltres];
 
       const neuves = await pool.query(
         `SELECT q.id, q.enonce, q.choix, q.type_reponse, q.difficulte, NULL AS prochaine_revision_date, NULL AS intervalle_jours
          FROM questions q
-         WHERE q.statut = 'validee' ${filtreNiveauNeuves} ${filtreMatiereNeuves}
+         WHERE q.statut = 'validee' ${filtreQuestions}
            AND NOT EXISTS (
              SELECT 1 FROM progression_utilisateur pu
              WHERE pu.utilisateur_id = $1 AND pu.question_id = q.id
@@ -165,8 +176,18 @@ async function statistiquesParMatiere(req, res) {
 // pour que le taux soit significatif. Alimente "Travailler mes points faibles".
 async function pointsFaibles(req, res) {
   try {
+    const { niveau_id } = req.query;
+    if (niveau_id && !/^\d+$/.test(niveau_id)) {
+      return res.status(400).json({ erreur: 'niveau_id doit être un identifiant numérique valide' });
+    }
+
+    const params = [req.user.id];
+    const filtreNiveau = niveau_id ? 'AND m.niveau_id = $2' : '';
+    if (niveau_id) params.push(niveau_id);
+
     const result = await pool.query(
-      `SELECT st.id, st.nom, m.nom AS matiere, m.id AS matiere_id,
+      `SELECT st.id, st.id AS sous_theme_id, st.nom, m.nom AS matiere, m.id AS matiere_id,
+              m.niveau_id,
               SUM(pu.nb_reussites)::int AS reussites,
               SUM(pu.nb_reussites + pu.nb_echecs)::int AS tentatives
        FROM progression_utilisateur pu
@@ -174,11 +195,12 @@ async function pointsFaibles(req, res) {
        JOIN sous_themes st ON st.id = q.sous_theme_id
        JOIN matieres m ON m.id = st.matiere_id
        WHERE pu.utilisateur_id = $1
-       GROUP BY st.id, st.nom, m.nom, m.id
+         ${filtreNiveau}
+       GROUP BY st.id, st.nom, m.nom, m.id, m.niveau_id
        HAVING SUM(pu.nb_reussites + pu.nb_echecs) >= 3
        ORDER BY (SUM(pu.nb_reussites)::float / NULLIF(SUM(pu.nb_reussites + pu.nb_echecs), 0)) ASC
        LIMIT 5`,
-      [req.user.id]
+      params
     );
     const donnees = result.rows.map((r) => ({
       ...r,

@@ -134,7 +134,7 @@ export default function Profil() {
               onChange={(e) => setFormObjectif((f) => ({ ...f, niveau_id: e.target.value }))}
               className="w-full border border-encre-100 rounded-lg px-3 py-2 font-corps text-sm"
             >
-              <option value="">Choisis ton niveau</option>
+              <option value="">Choisis le niveau du concours visé</option>
               {niveaux.map((n) => <option key={n.id} value={n.id}>{n.nom}</option>)}
             </select>
             <input

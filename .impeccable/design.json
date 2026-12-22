@@ -1,0 +1,223 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-22T14:38:56.411Z",
+  "title": "Design System: Succès Concours",
+  "extensions": {
+    "colorMeta": {
+      "encre": {
+        "role": "primary",
+        "displayName": "Encre studieuse",
+        "canonical": "#1D1B4C",
+        "tonalRamp": ["#090A15", "#1E1F34", "#353757", "#4D507D", "#686BA4", "#8489C4", "#B0B4DB", "#ECEEF7"]
+      },
+      "encre-50": {
+        "role": "primary",
+        "displayName": "Encre 50",
+        "canonical": "#F1F1FA",
+        "tonalRamp": ["#0B0B0C", "#212124", "#3A3A3E", "#55555B", "#717178", "#8E8E96", "#B7B7BC", "#EEEEEF"]
+      },
+      "encre-100": {
+        "role": "primary",
+        "displayName": "Encre 100",
+        "canonical": "#E5E5F1",
+        "tonalRamp": ["#0B0B0D", "#212125", "#3A3A40", "#54545C", "#70707B", "#8E8E99", "#B6B6BE", "#EEEEF0"]
+      },
+      "encre-400": {
+        "role": "primary",
+        "displayName": "Encre 400",
+        "canonical": "#45427F",
+        "tonalRamp": ["#0A0916", "#1F1E37", "#36365A", "#4F4F81", "#6A69AA", "#8787CA", "#B1B3DF", "#EDEDF8"]
+      },
+      "encre-600": {
+        "role": "primary",
+        "displayName": "Encre 600",
+        "canonical": "#312E6E",
+        "tonalRamp": ["#090917", "#1E1E38", "#35365D", "#4D4E85", "#6769AF", "#8487CF", "#AFB3E2", "#ECEEF9"]
+      },
+      "encre-900": {
+        "role": "primary",
+        "displayName": "Encre 900",
+        "canonical": "#100F2E",
+        "tonalRamp": ["#0A0A12", "#1F202F", "#37384E", "#505271", "#6B6E95", "#888BB4", "#B2B5D0", "#EDEEF4"]
+      },
+      "or": {
+        "role": "secondary",
+        "displayName": "Ambre précis",
+        "canonical": "#FFB224",
+        "tonalRamp": ["#150800", "#351A00", "#583000", "#7E4600", "#A65F00", "#C77D00", "#DDAE69", "#F8EDDE"]
+      },
+      "or-100": {
+        "role": "secondary",
+        "displayName": "Ambre 100",
+        "canonical": "#FFF2D6",
+        "tonalRamp": ["#0D0B06", "#252118", "#403A2C", "#5D5441", "#7C7058", "#9A8E74", "#BEB7A6", "#F0EEEA"]
+      },
+      "or-400": {
+        "role": "secondary",
+        "displayName": "Ambre 400",
+        "canonical": "#FFC555",
+        "tonalRamp": ["#130900", "#311D00", "#523400", "#764C00", "#9B6600", "#BB8400", "#D5B274", "#F6EDE0"]
+      },
+      "or-600": {
+        "role": "secondary",
+        "displayName": "Ambre 600",
+        "canonical": "#A86400",
+        "tonalRamp": ["#150800", "#341B00", "#563000", "#7B4700", "#A35F00", "#C37D2C", "#DBAD81", "#F7ECE2"]
+      },
+      "papier": {
+        "role": "neutral",
+        "displayName": "Papier lavande",
+        "canonical": "#F7F7FC",
+        "tonalRamp": ["#0B0B0C", "#212123", "#3A3A3D", "#555558", "#717175", "#8F8F93", "#B7B7BA", "#EEEEEF"]
+      },
+      "ardoise": {
+        "role": "neutral",
+        "displayName": "Ardoise bleutée",
+        "canonical": "#5F6180",
+        "tonalRamp": ["#0A0B11", "#20202C", "#38394B", "#51536C", "#6C6E8E", "#8A8CAD", "#B4B5CB", "#EDEEF3"]
+      },
+      "succes": {
+        "role": "semantic",
+        "displayName": "Vert de réussite",
+        "canonical": "#137A55",
+        "tonalRamp": ["#010F08", "#05291B", "#0E4530", "#196447", "#24855F", "#48A37C", "#91C5AB", "#E6F2EB"]
+      },
+      "erreur": {
+        "role": "semantic",
+        "displayName": "Rouge d’erreur",
+        "canonical": "#C8372D",
+        "tonalRamp": ["#1C0202", "#410B08", "#6B1813", "#97261F", "#C6352B", "#EA584A", "#F89A8D", "#FFE8E5"]
+      },
+      "blanc": {
+        "role": "neutral",
+        "displayName": "Blanc surface",
+        "canonical": "#FFFFFF",
+        "tonalRamp": ["#0B0B0B", "#222222", "#3A3A3A", "#555555", "#717171", "#8F8F8F", "#B7B7B7", "#EEEEEE"]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Titres de page",
+        "purpose": "Titres principaux, avec une taille réduite sur téléphone."
+      },
+      "title": {
+        "displayName": "Titres de section",
+        "purpose": "Sections et priorités de préparation."
+      },
+      "body": {
+        "displayName": "Texte courant",
+        "purpose": "Contenu général et explications."
+      },
+      "compact": {
+        "displayName": "Texte compact",
+        "purpose": "Libellés et détails d’interface."
+      },
+      "label": {
+        "displayName": "Libellés",
+        "purpose": "Actions, champs et petites données."
+      }
+    },
+    "shadows": [
+      {
+        "name": "surface-blanche",
+        "value": "0 1px 2px rgb(29 27 76 / .04), 0 8px 24px -16px rgb(29 27 76 / .18)",
+        "purpose": "Ombre ambiante discrète des surfaces blanches bordées."
+      },
+      {
+        "name": "navigation-flottante",
+        "value": "0 10px 15px -3px rgb(0 0 0 / .1), 0 4px 6px -4px rgb(0 0 0 / .1)",
+        "purpose": "Séparation douce de la navigation mobile fixe."
+      }
+    ],
+    "motion": [
+      {
+        "name": "transition-standard",
+        "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Transitions d’état usuelles des contrôles."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Action principale",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Action principale sur fond encre, avec libellé et flèche.",
+      "html": "<a class='ds-button-primary' href='#'>Réviser ce thème <svg viewBox='0 0 24 24' aria-hidden='true'><path d='M5 12h14M13 6l6 6-6 6'/></svg></a>",
+      "css": ".ds-button-primary{display:inline-flex;min-height:42px;align-items:center;gap:8px;border:0;border-radius:12px;background:#1D1B4C;color:#FFFFFF;padding:10px 16px;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;font-weight:600;line-height:20px;text-decoration:none;transition:background-color 150ms cubic-bezier(.4,0,.2,1)}.ds-button-primary:hover{background:#312E6E}.ds-button-primary:active{background:#100F2E}.ds-button-primary:focus-visible{outline:3px solid #FFB224;outline-offset:2px}.ds-button-primary svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}"
+    },
+    {
+      "name": "Action secondaire",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Action textuelle secondaire, soulignée pour rester identifiable.",
+      "html": "<button class='ds-action-link' type='button'>Tout voir</button>",
+      "css": ".ds-action-link{border:0;background:transparent;color:#1D1B4C;padding:4px 0;font-family:'Plus Jakarta Sans',sans-serif;font-size:12px;font-weight:600;text-decoration:underline;text-underline-offset:4px;cursor:pointer}.ds-action-link:hover{color:#312E6E}.ds-action-link:focus-visible{outline:3px solid #FFB224;outline-offset:3px}"
+    },
+    {
+      "name": "Filtre de niveau",
+      "kind": "input",
+      "refersTo": "select-filter",
+      "description": "Champ blanc utilisé pour choisir le niveau du concours visé.",
+      "html": "<label class='ds-field'><span>Niveau du concours visé</span><select><option>BEPC</option></select></label>",
+      "css": ".ds-field{display:block;color:#312E6E;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;font-weight:600}.ds-field span{display:block;margin-bottom:4px}.ds-field select{box-sizing:border-box;width:100%;min-height:44px;border:1px solid #E5E5F1;border-radius:16px;background:#FFFFFF;color:#1D1B4C;padding:8px 12px;font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;font-weight:400}.ds-field select:focus-visible{outline:3px solid #FFB224;outline-offset:2px}"
+    },
+    {
+      "name": "Panneau de priorité",
+      "kind": "card",
+      "refersTo": "priority-panel",
+      "description": "Surface ambre qui présente le thème à renforcer et son action.",
+      "html": "<section class='ds-priority'><p>Point à renforcer</p><h2>Actualité nationale et internationale</h2><span>Culture générale · 42% de réussite sur 33 réponses</span></section>",
+      "css": ".ds-priority{border:1px solid #FFC555;border-radius:24px;background:#FFF2D6;color:#1D1B4C;padding:16px;font-family:'Plus Jakarta Sans',sans-serif}.ds-priority p{margin:0;color:#312E6E;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}.ds-priority h2{margin:8px 0 4px;font-size:18px;font-weight:600;line-height:1.25;letter-spacing:-.02em}.ds-priority span{color:#312E6E;font-size:14px;line-height:1.4}"
+    },
+    {
+      "name": "Ligne de matière",
+      "kind": "custom",
+      "refersTo": "subject-row",
+      "description": "Rang, matière, nombre de réponses et taux de réussite.",
+      "html": "<div class='ds-subject'><span class='ds-rank'>01</span><div class='ds-subject-info'><strong>Anglais</strong><small>12 réponses</small><div class='ds-track' role='progressbar' aria-label='Réussite en anglais' aria-valuemin='0' aria-valuemax='100' aria-valuenow='42'><span></span></div></div><b>42%</b></div>",
+      "css": ".ds-subject{display:grid;grid-template-columns:32px minmax(0,1fr) 48px;align-items:center;gap:8px;border-bottom:1px solid #E5E5F1;padding:8px 0;color:#1D1B4C;font-family:'Plus Jakarta Sans',sans-serif}.ds-rank,.ds-subject-info small{color:#5F6180;font-size:12px}.ds-subject-info{min-width:0}.ds-subject-info strong{font-size:14px;font-weight:600}.ds-subject-info small{float:right}.ds-subject b{text-align:right;font-size:14px;font-variant-numeric:tabular-nums}.ds-track{height:6px;margin-top:8px;overflow:hidden;border-radius:9999px;background:#E5E5F1}.ds-track span{display:block;width:42%;height:100%;background:#137A55}"
+    },
+    {
+      "name": "Bande de navigation mobile",
+      "kind": "nav",
+      "refersTo": "mobile-navigation",
+      "description": "Navigation fixe à cinq entrées, avec l’onglet actif en encre.",
+      "html": "<nav class='ds-nav'><a class='ds-nav-item' href='#'><svg viewBox='0 0 24 24' aria-hidden='true'><path d='M3 17l6-6 4 4 8-8M15 7h6v6'/></svg><span>Progression</span></a></nav>",
+      "css": ".ds-nav{display:flex;justify-content:space-around;border:1px solid #E5E5F1;border-radius:24px;background:rgba(255,255,255,.95);padding:6px;box-shadow:0 10px 15px -3px rgb(0 0 0 / .1),0 4px 6px -4px rgb(0 0 0 / .1);backdrop-filter:blur(8px);font-family:'Plus Jakarta Sans',sans-serif}.ds-nav-item{display:flex;flex:1;min-height:50px;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:12px;color:#5F6180;font-size:11px;text-decoration:none}.ds-nav-item[aria-current='page']{background:#1D1B4C;color:#FFFFFF;font-weight:600}.ds-nav-item svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}.ds-nav-item:focus-visible{outline:3px solid #FFB224;outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Le bureau du candidat",
+    "overview": "L’interface évoque un bureau calme et organisé où le candidat peut se concentrer sur une préparation sérieuse. Elle privilégie des repères nets, une typographie lisible et des résultats factuels; l’ambre signale l’attention plutôt que la décoration.\n\nLe ton visuel est précis, studieux et encourageant. Il s’adresse à des candidats préparant des concours professionnels, sans reprendre les codes scolaires enfantins ni ajouter de gamification décorative.",
+    "keyCharacteristics": [
+      "Une encre indigo comme ancrage et couleur de navigation.",
+      "Un papier légèrement lavande qui adoucit les surfaces de lecture.",
+      "Un ambre réservé aux priorités et aux actions mises en évidence.",
+      "Une hiérarchie compacte, lisible et adaptée au mobile."
+    ],
+    "rules": [],
+    "dos": [
+      "Do conserver Plus Jakarta Sans et les rôles de couleurs décrits ci-dessus.",
+      "Do présenter BEPC, Baccalauréat, Licence et les valeurs proches comme des niveaux de concours visés.",
+      "Do afficher des progrès fondés sur des réponses et résultats réellement enregistrés.",
+      "Do maintenir une navigation utilisable au clavier et des contrôles tactiles d’au moins 42 px lorsqu’ils portent l’action principale."
+    ],
+    "donts": [
+      "Don't présenter la plateforme comme un programme scolaire ou attribuer un âge aux niveaux de concours.",
+      "Don't mélanger les résultats de plusieurs niveaux de concours dans une même vue de progression.",
+      "Don't inventer des résultats, des tendances ou des activités pour remplir une zone vide.",
+      "Don't utiliser l’ambre comme décoration généralisée; il doit garder sa valeur d’attention."
+    ]
+  }
+}
