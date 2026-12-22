@@ -96,7 +96,7 @@ async function traiterSource(sourceId, onProgression = () => {}) {
     // pour mémoriser la page d'origine de chaque question.
     const texteAnalyse = retirerReperesPage(contenuCible.texte);
     const analyse = analyserDocument(texteAnalyse);
-    let questions = parserQuestions(texteAnalyse);
+    let questions = parserQuestions(contenuCible.texte, { reponseOptionnelle: true });
     let modele = 'import-structure';
 
     if (questions.length === 0) {
@@ -141,8 +141,13 @@ async function traiterSource(sourceId, onProgression = () => {}) {
         typeTraitement: 'import',
       });
       await client.query(
-        'UPDATE sources SET statut_traitement = $1, nb_questions_extraites = $2 WHERE id = $3',
-        ['traite', uniques.length, sourceId]
+        `UPDATE sources
+         SET statut_traitement = 'traite', nb_questions_extraites = $1,
+             progression_pct = 100, estimation_secondes = 0,
+             etape_traitement = 'termine', message_traitement = 'Traitement terminé',
+             traitement_maj_le = now()
+         WHERE id = $2`,
+        [uniques.length, sourceId]
       );
       await client.query('COMMIT');
       return {

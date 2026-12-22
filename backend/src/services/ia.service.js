@@ -131,7 +131,7 @@ function extraireJSON(texte) {
 
 const SCHEMA_JSON = 'un tableau JSON d\'objets { enonce, choix, reponse_correcte, explication, difficulte, type_question } ' +
   'où choix est un objet obligatoire {"A":"...","B":"..."} pour tout QCM, et vaut null uniquement hors QCM, ' +
-  'reponse_correcte est "A" (ou "A,C" si plusieurs), ' +
+  'reponse_correcte est "A" (ou "A,C" si plusieurs) ou null si le document ne fournit pas le corrigé, ' +
   'difficulte vaut "facile"|"moyen"|"difficile", et type_question vaut ' +
   '"qcm"|"suite_logique"|"vocabulaire"|"calcul"|"dissertation_courte".';
 
@@ -169,8 +169,9 @@ async function extraireQuestionsIA(texte, contexte = {}, onProgression = () => {
   if (!fournisseur) return null;
 
   const systeme = 'Tu es un assistant pédagogique qui extrait des questions d\'examen depuis un document. ' +
-    'Réponds UNIQUEMENT par ' + SCHEMA_JSON + '. Pour chaque QCM, recopie tous les choix lisibles dans le document et la bonne réponse ; si la réponse ou les choix sont illisibles, ignore la question. ' +
-    'N\'invente jamais de contenu absent du document.';
+    'Réponds UNIQUEMENT par ' + SCHEMA_JSON + '. Pour chaque QCM, recopie tous les choix lisibles. ' +
+    'N\'invente jamais la bonne réponse : mets reponse_correcte à null si aucun corrigé n\'est présent. ' +
+    'Ignore seulement les questions ou choix impossibles à lire.';
 
   const morceaux = decouperDocument(texte);
   const questions = [];
@@ -196,7 +197,7 @@ async function extraireQuestionsIA(texte, contexte = {}, onProgression = () => {
     if (!Array.isArray(json)) continue;
 
     for (const item of json) {
-      const question = construireQuestion(item);
+      const question = construireQuestion(item, { reponseOptionnelle: true });
       if (!question) continue;
       const cle = normaliserEnonce(question.enonce);
       if (cle && !vues.has(cle)) {

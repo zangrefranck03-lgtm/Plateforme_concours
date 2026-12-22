@@ -28,7 +28,7 @@ function normaliserDifficulte(valeur) {
 }
 
 function normaliserConfiance(valeur) {
-  if (typeof valeur !== 'number' || !Number.isFinite(valeur)) return 1;
+  if (typeof valeur !== 'number' || !Number.isFinite(valeur)) return null;
   return Math.min(1, Math.max(0, valeur));
 }
 
@@ -58,10 +58,17 @@ function extraireChoixEnLigne(texte) {
 
 // Normalise un objet "brouillon" en question exploitable par la banque.
 // Renvoie null si l'énoncé ou la réponse correcte est absente.
-function construireQuestion({ enonce, choix, reponse_correcte, explication, difficulte, type_question, score_confiance, page_source }) {
+function construireQuestion(
+  { enonce, choix, reponse_correcte, explication, difficulte, type_question, score_confiance, page_source },
+  { reponseOptionnelle = false } = {}
+) {
   const enonceNettoye = String(enonce || '').trim();
   const reponse = String(reponse_correcte || '').trim();
-  if (!enonceNettoye || !reponse) return null;
+  if (!enonceNettoye || (!reponse && !reponseOptionnelle)) return null;
+  const nbChoix = choix && typeof choix === 'object' && !Array.isArray(choix)
+    ? Object.values(choix).filter((valeur) => String(valeur ?? '').trim()).length
+    : 0;
+  if (!reponse && nbChoix < 2) return null;
 
   const morceaux = [...new Set(reponse.split(',').map((m) => m.trim()).filter(Boolean))];
   const toutesDesLettres = morceaux.every((m) => /^[A-Ha-h]$/.test(m));
@@ -82,7 +89,7 @@ function construireQuestion({ enonce, choix, reponse_correcte, explication, diff
   }
 
   const typeReponse = reponsesNormalisees.length > 1 && toutesDesLettres ? 'multiple' : 'unique';
-  const reponseFinale = toutesDesLettres ? reponsesNormalisees.join(',') : reponse;
+  const reponseFinale = !reponse ? null : (toutesDesLettres ? reponsesNormalisees.join(',') : reponse);
 
   const typeQuestion = typeof type_question === 'string' && type_question.trim()
     ? type_question.trim().toLowerCase()
@@ -101,7 +108,7 @@ function construireQuestion({ enonce, choix, reponse_correcte, explication, diff
   };
 }
 
-function parserJSON(texte) {
+function parserJSON(texte, options) {
   let donnees;
   try {
     donnees = JSON.parse(texte);
@@ -111,10 +118,10 @@ function parserJSON(texte) {
   const elements = Array.isArray(donnees)
     ? donnees
     : (Array.isArray(donnees?.questions) ? donnees.questions : [donnees]);
-  return elements.map((item) => construireQuestion(item)).filter(Boolean);
+  return elements.map((item) => construireQuestion(item, options)).filter(Boolean);
 }
 
-function parserTexteBlocs(texte) {
+function parserTexteBlocs(texte, options) {
   const questions = [];
   const blocs = texte.split(/\n\s*\n/);
 
@@ -143,14 +150,17 @@ function parserTexteBlocs(texte) {
       else if (c) choix[c[1].toUpperCase()] = c[2];
     }
 
-    const question = construireQuestion({ enonce, choix, reponse_correcte: reponse, explication, difficulte, page_source: page ? `p.${page}` : null });
+    const question = construireQuestion(
+      { enonce, choix, reponse_correcte: reponse, explication, difficulte, page_source: page ? `p.${page}` : null },
+      options
+    );
     if (question) questions.push(question);
   }
 
   return questions;
 }
 
-function parserQcmNumerotes(texte) {
+function parserQcmNumerotes(texte, options) {
   const brouillons = [];
   const corriges = new Map();
   let courant = null;
@@ -214,10 +224,10 @@ function parserQcmNumerotes(texte) {
       brouillon.reponse_correcte = corriges.get(brouillon.numero);
     }
   }
-  return brouillons.map((brouillon) => construireQuestion(brouillon)).filter(Boolean);
+  return brouillons.map((brouillon) => construireQuestion(brouillon, options)).filter(Boolean);
 }
 
-function parserCSV(texte) {
+function parserCSV(texte, options) {
   const premiereLigne = texte.split(/\r?\n/, 1)[0] || '';
   const delimiteur = premiereLigne.includes(';') ? ';' : ',';
   let lignes;
@@ -244,7 +254,7 @@ function parserCSV(texte) {
   const lettres = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
   const iChoix = lettres.map((l) => indexDe([l]));
 
-  if (iEnonce < 0 || iReponse < 0) return [];
+  if (iEnonce < 0 || (iReponse < 0 && !options?.reponseOptionnelle)) return [];
 
   const questions = [];
   for (const cellules of lignes.slice(1)) {
@@ -257,33 +267,33 @@ function parserCSV(texte) {
     const question = construireQuestion({
       enonce: cellules[iEnonce],
       choix: Object.keys(choix).length ? choix : null,
-      reponse_correcte: cellules[iReponse],
+      reponse_correcte: iReponse >= 0 ? cellules[iReponse] : null,
       explication: iExplication >= 0 ? cellules[iExplication] : null,
       difficulte: iDifficulte >= 0 ? cellules[iDifficulte] : null,
-    });
+    }, options);
     if (question) questions.push(question);
   }
   return questions;
 }
 
 // Point d'entrée unique : détecte le format puis délègue au bon parseur.
-function parserQuestions(texte) {
+function parserQuestions(texte, options = {}) {
   if (!texte || !String(texte).trim()) return [];
   const contenu = String(texte).trim();
 
   if (contenu.startsWith('[') || contenu.startsWith('{')) {
-    const json = parserJSON(contenu);
+    const json = parserJSON(contenu, options);
     if (json.length) return json;
   }
 
   const premiereLigne = contenu.split(/\r?\n/)[0] || '';
   if ((premiereLigne.includes(';') || premiereLigne.includes(',')) && /enonce|question/i.test(premiereLigne)) {
-    return parserCSV(contenu);
+    return parserCSV(contenu, options);
   }
 
-  const qcmNumerotes = parserQcmNumerotes(contenu);
+  const qcmNumerotes = parserQcmNumerotes(contenu, options);
   if (qcmNumerotes.length) return qcmNumerotes;
-  return parserTexteBlocs(contenu);
+  return parserTexteBlocs(contenu, options);
 }
 
 module.exports = { parserQuestions, construireQuestion, parserQcmNumerotes };

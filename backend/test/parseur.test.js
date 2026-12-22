@@ -76,12 +76,44 @@ test('rejette une réponse QCM absente des choix', () => {
   assert.deepEqual(parserQuestions(json), []);
 });
 
+test('un import accepte un QCM sans corrigé, mais le parsing standard le rejette', () => {
+  const texte = [
+    '12. Quelle est la capitale du Burkina Faso ?',
+    'A. Ouagadougou',
+    'B. Bobo-Dioulasso',
+  ].join('\n');
+
+  assert.deepEqual(parserQuestions(texte), []);
+  const [question] = parserQuestions(texte, { reponseOptionnelle: true });
+  assert.equal(question.enonce, 'Quelle est la capitale du Burkina Faso ?');
+  assert.deepEqual(question.choix, { A: 'Ouagadougou', B: 'Bobo-Dioulasso' });
+  assert.equal(question.reponse_correcte, null);
+  assert.deepEqual(parserQuestions('12. Question sans choix', { reponseOptionnelle: true }), []);
+});
+
+test('un QCM sans corrigé conserve son repère de page source', () => {
+  const [question] = parserQuestions([
+    '[Page 12]',
+    '42. Quelle est la capitale du Burkina Faso ?',
+    'A. Ouagadougou',
+    'B. Bobo-Dioulasso',
+  ].join('\n'), { reponseOptionnelle: true });
+
+  assert.equal(question.page_source, 'p.12');
+  assert.equal(question.reponse_correcte, null);
+});
+
 test('normalise les réponses multiples répétées et borne la confiance', () => {
   const json = JSON.stringify([{ enonce: 'Q', choix: { A: 'Oui', B: 'Non' }, reponse_correcte: 'A,A', score_confiance: 4 }]);
   const q = parserQuestions(json)[0];
   assert.equal(q.type_reponse, 'unique');
   assert.equal(q.reponse_correcte, 'A');
   assert.equal(q.score_confiance, 1);
+});
+
+test('une confiance absente reste inconnue au lieu d’être présentée comme 100 %', () => {
+  const [question] = parserQuestions(JSON.stringify([{ enonce: 'Question', reponse_correcte: 'A' }]));
+  assert.equal(question.score_confiance, null);
 });
 
 test('parse les QCM numérotés avec choix minuscules et réponse explicite', () => {

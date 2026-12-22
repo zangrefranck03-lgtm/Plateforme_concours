@@ -1,6 +1,7 @@
 const pool = require('../config/db');
 
 const CHAMPS_MODIFIABLES = ['enonce', 'choix', 'type_reponse', 'reponse_correcte', 'explication', 'sous_theme_id', 'difficulte', 'page_source'];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 // GET /api/validation/file — questions en attente, groupées implicitement
 // par matière/sous-thème côté frontend. Inclut le contenu complet pour que
@@ -49,10 +50,15 @@ async function fileAttente(req, res) {
 }
 
 async function verifierEligible(id) {
-  const result = await pool.query('SELECT statut FROM questions WHERE id = $1', [id]);
+  const result = await pool.query('SELECT statut, reponse_correcte FROM questions WHERE id = $1', [id]);
   if (result.rows.length === 0) return { existe: false };
   const eligible = ['en_attente', 'modifiee'].includes(result.rows[0].statut);
-  return { existe: true, eligible, statutActuel: result.rows[0].statut };
+  return {
+    existe: true,
+    eligible,
+    statutActuel: result.rows[0].statut,
+    reponseCorrecte: result.rows[0].reponse_correcte,
+  };
 }
 
 // POST /api/validation/:id/valider  { admin_id }
@@ -67,6 +73,9 @@ async function valider(req, res) {
     if (!check.eligible) {
       return res.status(409).json({ erreur: `Question déjà au statut '${check.statutActuel}'` });
     }
+    if (!String(check.reponseCorrecte || '').trim()) {
+      return res.status(400).json({ erreur: 'Renseignez la réponse correcte avant de valider cette question.' });
+    }
 
     const result = await pool.query(
       `UPDATE questions SET statut = 'validee', valide_par = $1, date_validation = now(), date_maj = now()
@@ -77,6 +86,60 @@ async function valider(req, res) {
   } catch (err) {
     console.error('Erreur lors de la validation de la question :', err);
     res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
+// POST /api/validation/valider-en-masse { ids: [...] }
+async function validerMasse(req, res) {
+  const { ids } = req.body || {};
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 1000
+    || ids.some((id) => typeof id !== 'string' || !UUID.test(id))
+    || new Set(ids).size !== ids.length) {
+    return res.status(400).json({ erreur: 'Fournissez entre 1 et 1000 identifiants de question uniques et valides.' });
+  }
+
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const result = await client.query(
+      'SELECT id, statut, reponse_correcte FROM questions WHERE id = ANY($1::uuid[]) FOR UPDATE',
+      [ids]
+    );
+    if (result.rows.length !== ids.length) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ erreur: 'Une ou plusieurs questions sont introuvables.' });
+    }
+
+    const nonEligibles = result.rows.filter((question) => !['en_attente', 'modifiee'].includes(question.statut));
+    if (nonEligibles.length) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ erreur: `${nonEligibles.length} question(s) ne sont plus en attente de validation.` });
+    }
+    const sansReponse = result.rows.filter((question) => !String(question.reponse_correcte || '').trim());
+    if (sansReponse.length) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        erreur: `${sansReponse.length} question(s) n'ont pas de réponse correcte; aucune question n'a été validée.`,
+        sans_reponse: sansReponse.length,
+      });
+    }
+
+    const validees = await client.query(
+      `UPDATE questions
+       SET statut = 'validee', valide_par = $1, date_validation = now(), date_maj = now()
+       WHERE id = ANY($2::uuid[])
+       RETURNING id`,
+      [req.user.id, ids]
+    );
+    await client.query('COMMIT');
+    res.json({ validees: validees.rowCount });
+  } catch (err) {
+    if (client) await client.query('ROLLBACK').catch(() => {});
+    console.error('Erreur lors de la validation en masse :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  } finally {
+    if (client) client.release();
   }
 }
 
@@ -98,7 +161,12 @@ async function modifier(req, res) {
     }
 
     const sets = champsRecus.map((champ, i) => `${champ} = $${i + 1}`);
-    const valeurs = champsRecus.map((champ) => req.body[champ]);
+    const valeurs = champsRecus.map((champ) => {
+      const valeur = req.body[champ];
+      return champ === 'reponse_correcte' && typeof valeur === 'string'
+        ? valeur.trim() || null
+        : valeur;
+    });
     valeurs.push(id);
 
     const result = await pool.query(
@@ -138,4 +206,4 @@ async function rejeter(req, res) {
   }
 }
 
-module.exports = { fileAttente, valider, modifier, rejeter };
+module.exports = { fileAttente, valider, validerMasse, modifier, rejeter };

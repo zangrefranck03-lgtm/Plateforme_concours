@@ -190,7 +190,7 @@ CREATE TABLE questions (
     enonce              TEXT NOT NULL,
     choix               JSONB,              -- ex: {"A": "...", "B": "...", "C": "...", "D": "..."} pour un QCM
     type_reponse        type_reponse_question NOT NULL DEFAULT 'unique',
-    reponse_correcte    TEXT NOT NULL,       -- réponse unique, ou liste séparée par virgules si type_reponse='multiple'
+    reponse_correcte    TEXT,                -- réponse unique/multiple; NULL tant que le corrigé reste à compléter
     explication         TEXT,
 
     origine             origine_question NOT NULL DEFAULT 'manuel',
@@ -204,7 +204,9 @@ CREATE TABLE questions (
     date_validation      TIMESTAMPTZ,
 
     date_creation        TIMESTAMPTZ NOT NULL DEFAULT now(),
-    date_maj             TIMESTAMPTZ NOT NULL DEFAULT now()
+    date_maj            TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT questions_validee_avec_reponse
+        CHECK (statut <> 'validee' OR NULLIF(BTRIM(reponse_correcte), '') IS NOT NULL)
 );
 
 CREATE INDEX idx_questions_filtre ON questions(niveau_id, matiere_id, sous_theme_id);
