@@ -130,6 +130,18 @@ async function traiterSource(sourceId, onProgression = () => {}) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      const verrou = await client.query(
+        'SELECT statut_traitement FROM sources WHERE id = $1 FOR UPDATE',
+        [sourceId]
+      );
+      if (verrou.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return { ok: false, statut: 404, erreur: 'Source introuvable' };
+      }
+      if (verrou.rows[0]?.statut_traitement === 'traite') {
+        await client.query('ROLLBACK');
+        return { ok: false, statut: 409, erreur: 'Cette source a déjà été traitée.' };
+      }
       const { uniques, doublons, similaires } = await filtrerDoublons(client, questions, rattachement.matiereId);
       await enregistrerQuestions(client, uniques, {
         niveauId: rattachement.niveauId,

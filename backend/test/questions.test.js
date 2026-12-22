@@ -128,3 +128,21 @@ test('filtre les questions par matiere_id et niveau_id', async () => {
     assert.equal(q.niveau_id, bepcId);
   }
 });
+
+test('empêche de rendre incohérente une question déjà publiée', async () => {
+  const token = genererToken({ id: ADMIN_ID, role: 'admin' });
+  const inserted = await pool.query(
+    `INSERT INTO questions (niveau_id, matiere_id, type_question_id, enonce, choix, reponse_correcte, statut)
+     VALUES ($1, $2, $3, 'Question validée ?', '{"A":"Oui","B":"Non"}', 'A', 'validee')
+     RETURNING id`,
+    [bepcId, mathsId, qcmId]
+  );
+  const response = await requete(`/api/questions/${inserted.rows[0].id}`, {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reponse_correcte: 'C' }),
+  });
+
+  assert.equal(response.statut, 400);
+  assert.match(response.corps.erreur, /ne correspond pas aux choix/);
+});

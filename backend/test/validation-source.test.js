@@ -233,6 +233,73 @@ test('un import réussi persiste un statut et une progression terminés', async 
   }
 });
 
+test('évite le double enregistrement quand une source est traitée simultanément', async () => {
+  const cheminTexte = path.join(dossierUploads, `test-import-concurrent-${process.pid}.txt`);
+  fs.writeFileSync(cheminTexte, [
+    'Q: Quelle est la capitale du Burkina Faso pour le test concurrent ?',
+    'A: Ouagadougou',
+    'B: Bobo-Dioulasso',
+    'R: A',
+  ].join('\n'), 'utf8');
+
+  try {
+    const source = await pool.query(
+      `INSERT INTO sources (type, nom_fichier, chemin_stockage, matiere_id)
+       VALUES ('bibliotheque_fondateur', 'import-concurrent.txt', $1, $2) RETURNING id`,
+      [cheminTexte, matiereId]
+    );
+    const [premier, second] = await Promise.all([
+      traiterSource(source.rows[0].id),
+      traiterSource(source.rows[0].id),
+    ]);
+
+    assert.equal(
+      [premier, second].filter((resultat) => resultat.ok).length,
+      1,
+      JSON.stringify([premier, second])
+    );
+    assert.equal(
+      [premier, second].filter((resultat) => resultat.statut === 409).length,
+      1,
+      JSON.stringify([premier, second])
+    );
+    const questions = await pool.query(
+      'SELECT COUNT(*) FROM questions WHERE source_id = $1',
+      [source.rows[0].id]
+    );
+    assert.equal(Number(questions.rows[0].count), premier.ok ? premier.nb : second.nb);
+  } finally {
+    try { fs.unlinkSync(cheminTexte); } catch { /* déjà supprimé */ }
+  }
+});
+
+test('refuse la validation lorsque la réponse ne correspond pas aux choix', async () => {
+  const { rows } = await pool.query(
+    `INSERT INTO questions (niveau_id, matiere_id, type_question_id, enonce, choix, reponse_correcte, statut)
+     SELECT $1, $2, id, 'QCM incohérent', '{"A":"1","B":"2"}', 'E', 'en_attente'
+     FROM types_question WHERE code = 'qcm' RETURNING id`,
+    [niveauId, matiereId]
+  );
+  const admin = genererToken({ id: ADMIN_ID, role: 'admin' });
+  const url = `/api/validation/${rows[0].id}`;
+
+  const refusal = await requeteBrute(`${url}/valider`, admin, 'POST', {});
+  assert.equal(refusal.statut, 400);
+  assert.match(JSON.parse(refusal.corps.toString('utf8')).erreur, /ne correspond pas aux choix/);
+
+  const correction = await requeteBrute(
+    `${url}/modifier`,
+    admin,
+    'PATCH',
+    { reponse_correcte: 'a, b' }
+  );
+  assert.equal(correction.statut, 200);
+  assert.equal(JSON.parse(correction.corps.toString('utf8')).type_reponse, 'multiple');
+
+  const validation = await requeteBrute(`${url}/valider`, admin, 'POST', {});
+  assert.equal(validation.statut, 200);
+});
+
 test('GET /sources/:id/page/:n renvoie la page du PDF en PNG, réservé aux admins', async () => {
   const admin = genererToken({ id: ADMIN_ID, role: 'admin' });
   const ok = await requeteBrute(`/api/sources/${sourceId}/page/1`, admin);

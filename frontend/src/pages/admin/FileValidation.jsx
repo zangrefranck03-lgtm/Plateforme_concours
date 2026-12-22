@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api/client';
 
 const ORIGINES = [
@@ -11,7 +11,7 @@ const ORIGINES = [
 // Aperçu de la page du document d'origine, pour comparer la question extraite
 // au texte réel avant de la valider. L'image est chargée à la demande.
 function ApercuPageSource({ sourceId, page }) {
-  const [ouvert, setOuvert] = useState(false);
+  const [ouvert, setOuvert] = useState(true);
   const [url, setUrl] = useState(null);
   const [erreur, setErreur] = useState(null);
   const numero = Number(String(page).match(/\d+/)?.[0]);
@@ -58,6 +58,22 @@ export default function FileValidation() {
   const [selection, setSelection] = useState(() => new Set());
   const [erreurAction, setErreurAction] = useState(null);
   const [messageAction, setMessageAction] = useState(null);
+  const [onglet, setOnglet] = useState('pretes');
+  const [position, setPosition] = useState(0);
+  const raccourcis = useRef({});
+
+  const groupes = { pretes: [], corriger: [], doublons: [] };
+  for (const question of questions || []) {
+    const groupe = question.problemes?.length
+      ? 'corriger'
+      : question.doublon_probable_de
+        ? 'doublons'
+        : 'pretes';
+    groupes[groupe].push(question);
+  }
+  const visibles = groupes[onglet];
+  const index = Math.min(position, Math.max(visibles.length - 1, 0));
+  const courante = visibles[index];
 
   async function rafraichir(f = filtres) {
     const params = new URLSearchParams();
@@ -86,7 +102,14 @@ export default function FileValidation() {
     }
     setFiltres(suivant);
     setSelection(new Set());
+    setPosition(0);
+    setEnEdition(null);
     rafraichir(suivant);
+  }
+
+  function aller(i) {
+    setPosition(Math.max(0, Math.min(i, visibles.length - 1)));
+    setEnEdition(null);
   }
 
   async function valider(id) {
@@ -128,7 +151,7 @@ export default function FileValidation() {
   function selectionnerAdmissibles() {
     setSelection(new Set(
       (questions || [])
-        .filter((q) => String(q.reponse_correcte || '').trim())
+        .filter((q) => q.problemes?.length === 0)
         .map((q) => q.id)
     ));
     setErreurAction(null);
@@ -138,7 +161,7 @@ export default function FileValidation() {
   function selectionnerConfianceMaximale() {
     setSelection(new Set(
       (questions || [])
-        .filter((q) => q.score_confiance === 1 && String(q.reponse_correcte || '').trim())
+        .filter((q) => Number(q.score_confiance) === 1 && q.problemes?.length === 0)
         .map((q) => q.id)
     ));
     setErreurAction(null);
@@ -147,6 +170,7 @@ export default function FileValidation() {
 
   async function rejeter(id) {
     setAction(id);
+    setErreurAction(null);
     try {
       await api.post(`/validation/${id}/rejeter`, {});
       setSelection((actuelle) => {
@@ -155,6 +179,8 @@ export default function FileValidation() {
         return prochaine;
       });
       rafraichir();
+    } catch (e) {
+      setErreurAction(e.message);
     } finally {
       setAction(null);
     }
@@ -166,6 +192,7 @@ export default function FileValidation() {
       enonce: q.enonce,
       reponse_correcte: q.reponse_correcte || '',
       explication: q.explication || '',
+      ...(q.choix && { choix: { ...q.choix } }),
     });
   }
 
@@ -182,6 +209,31 @@ export default function FileValidation() {
       setAction(null);
     }
   }
+
+  useEffect(() => {
+    raccourcis.current = { aller, valider, rejeter, ouvrirEdition };
+  });
+
+  useEffect(() => {
+    function surTouche(e) {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || action !== null || enEdition) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) && e.target.type !== 'checkbox') return;
+
+      const touche = e.key.toLowerCase();
+      if (touche === 'arrowdown' || touche === 'arrowright') raccourcis.current.aller(index + 1);
+      else if (touche === 'arrowup' || touche === 'arrowleft') raccourcis.current.aller(index - 1);
+      else if (!courante) return;
+      else if (touche === 'v' && !courante.problemes?.length) raccourcis.current.valider(courante.id);
+      else if (touche === 'r' && window.confirm('Rejeter cette question ?')) raccourcis.current.rejeter(courante.id);
+      else if (touche === 'm') raccourcis.current.ouvrirEdition(courante);
+      else return;
+
+      e.preventDefault();
+    }
+
+    window.addEventListener('keydown', surTouche);
+    return () => window.removeEventListener('keydown', surTouche);
+  }, [action, enEdition, index, courante, onglet, visibles.length]);
 
   return (
     <div className="p-8">
@@ -225,7 +277,7 @@ export default function FileValidation() {
           <button
             type="button"
             onClick={selectionnerAdmissibles}
-            disabled={action !== null || !questions.some((q) => String(q.reponse_correcte || '').trim())}
+            disabled={action !== null || !questions.some((q) => q.problemes?.length === 0)}
             className="rounded-lg bg-encre-100 px-3 py-2 font-corps text-sm text-encre disabled:opacity-50"
           >
             Sélectionner toutes les questions admissibles
@@ -233,7 +285,7 @@ export default function FileValidation() {
           <button
             type="button"
             onClick={selectionnerConfianceMaximale}
-            disabled={action !== null || !questions.some((q) => q.score_confiance === 1 && String(q.reponse_correcte || '').trim())}
+            disabled={action !== null || !questions.some((q) => Number(q.score_confiance) === 1 && q.problemes?.length === 0)}
             className="rounded-lg bg-encre-100 px-3 py-2 font-corps text-sm text-encre disabled:opacity-50"
           >
             Sélectionner confiance 100 % avec réponse
@@ -254,9 +306,9 @@ export default function FileValidation() {
           >
             {action === 'masse' ? 'Validation…' : `Valider ${selection.size} sélectionnée${selection.size !== 1 ? 's' : ''}`}
           </button>
-          {questions.some((q) => !String(q.reponse_correcte || '').trim()) && (
+          {questions.some((q) => q.problemes?.length > 0) && (
             <p className="basis-full font-corps text-xs text-ardoise">
-              Les questions sans réponse correcte sont exclues de la sélection et doivent être complétées avant validation.
+              Les questions incohérentes sont exclues de la sélection et doivent être corrigées avant validation.
             </p>
           )}
         </div>
@@ -265,14 +317,62 @@ export default function FileValidation() {
       {questions === null ? null : questions.length === 0 ? (
         <p className="font-corps text-ardoise">Rien à valider pour ces critères.</p>
       ) : (
-        <div className="space-y-4 max-w-3xl">
-          {questions.map((q) => (
+        <div className="max-w-3xl">
+          <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Triage des questions">
+            {[
+              ['pretes', 'Prêtes à valider'],
+              ['corriger', 'À corriger'],
+              ['doublons', 'Doublons probables'],
+            ].map(([cle, libelle]) => (
+              <button
+                key={cle}
+                type="button"
+                role="tab"
+                aria-selected={onglet === cle}
+                onClick={() => { setOnglet(cle); setPosition(0); setEnEdition(null); }}
+                className={`rounded-lg px-3 py-2 font-corps text-sm ${
+                  onglet === cle ? 'bg-encre text-papier' : 'bg-white text-encre border border-encre-100'
+                }`}
+              >
+                {libelle} ({groupes[cle].length})
+              </button>
+            ))}
+          </div>
+
+          {!courante ? (
+            <p className="rounded-xl border border-encre-100 bg-white p-5 font-corps text-sm text-ardoise">
+              Aucune question dans cette catégorie.
+            </p>
+          ) : (
+            <>
+              <div className="mb-3 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => aller(index - 1)}
+                  disabled={index === 0}
+                  className="rounded-lg border border-encre-100 bg-white px-3 py-2 font-corps text-sm text-encre disabled:opacity-40"
+                >
+                  ← Précédente
+                </button>
+                <span className="font-corps text-sm text-ardoise" aria-live="polite">
+                  Question {index + 1} sur {visibles.length} · flèches pour naviguer, V valider, M modifier, R rejeter
+                </span>
+                <button
+                  type="button"
+                  onClick={() => aller(index + 1)}
+                  disabled={index >= visibles.length - 1}
+                  className="rounded-lg border border-encre-100 bg-white px-3 py-2 font-corps text-sm text-encre disabled:opacity-40"
+                >
+                  Suivante →
+                </button>
+              </div>
+              {[courante].map((q) => (
             <div key={q.id} className="bg-white border border-encre-100 rounded-2xl p-5">
               <label className="mb-3 flex items-center gap-2 font-corps text-sm text-encre">
                 <input
                   type="checkbox"
                   checked={selection.has(q.id)}
-                  disabled={!String(q.reponse_correcte || '').trim() || action !== null}
+                  disabled={q.problemes?.length > 0 || !String(q.reponse_correcte || '').trim() || action !== null}
                   onChange={(e) => {
                     setSelection((actuelle) => {
                       const prochaine = new Set(actuelle);
@@ -306,6 +406,11 @@ export default function FileValidation() {
                 {!q.reponse_correcte && (
                   <span className="font-corps text-xs bg-erreur/10 text-erreur rounded-full px-2 py-0.5">Réponse à compléter</span>
                 )}
+                {q.problemes?.length > 0 && (
+                  <span className="font-corps text-xs bg-erreur/10 text-erreur rounded-full px-2 py-0.5">
+                    {q.problemes.length} problème{q.problemes.length !== 1 ? 's' : ''}
+                  </span>
+                )}
                 {q.score_confiance !== null && q.score_confiance !== undefined && (
                   <span className={`font-corps text-xs rounded-full px-2 py-0.5 ${
                     q.score_confiance >= 0.85 ? 'bg-succes/10 text-succes' :
@@ -325,6 +430,24 @@ export default function FileValidation() {
                     className="w-full border border-encre-100 rounded-lg px-3 py-2 font-corps text-sm"
                     rows={3}
                   />
+                  {brouillon.choix && (
+                    <fieldset className="space-y-2">
+                      <legend className="font-corps text-xs text-ardoise">Choix de réponse</legend>
+                      {Object.entries(brouillon.choix).map(([lettre, texte]) => (
+                        <label key={lettre} className="flex items-center gap-2 font-corps text-sm text-encre">
+                          <span className="w-6 font-semibold">{lettre}.</span>
+                          <input
+                            value={texte}
+                            onChange={(e) => setBrouillon((b) => ({
+                              ...b,
+                              choix: { ...b.choix, [lettre]: e.target.value },
+                            }))}
+                            className="w-full border border-encre-100 rounded-lg px-3 py-2"
+                          />
+                        </label>
+                      ))}
+                    </fieldset>
+                  )}
                   <label className="block font-corps text-xs text-ardoise">
                     Réponse correcte
                     <input
@@ -370,6 +493,11 @@ export default function FileValidation() {
                     </div>
                   )}
                   {q.explication && <p className="font-corps text-xs text-ardoise italic mb-3">{q.explication}</p>}
+                  {q.problemes?.length > 0 && (
+                    <ul className="mb-3 list-disc rounded-lg bg-erreur/10 px-8 py-2 font-corps text-sm text-erreur">
+                      {q.problemes.map((probleme) => <li key={probleme}>{probleme}</li>)}
+                    </ul>
+                  )}
                   {q.doublon_probable_de && q.doublon_enonce && (
                     <p className="font-corps text-xs text-or-600 bg-or-100 rounded-lg px-3 py-2 mb-3">
                       Très proche d’une question déjà en base : « {q.doublon_enonce} »
@@ -381,11 +509,11 @@ export default function FileValidation() {
 
                   <div className="flex gap-2 mt-3">
                     <button
-                      onClick={() => valider(q.id)} disabled={action === q.id || !String(q.reponse_correcte || '').trim()}
-                      title={!q.reponse_correcte ? 'Complétez la réponse avant validation' : undefined}
+                      onClick={() => valider(q.id)} disabled={action === q.id || q.problemes?.length > 0}
+                      title={q.problemes?.[0] || undefined}
                       className="bg-succes text-white font-corps text-sm font-semibold rounded-lg px-4 py-2 disabled:opacity-60"
                     >
-                      {q.reponse_correcte ? '✅ Valider' : 'Réponse requise'}
+                      {q.problemes?.length ? 'Correction requise' : '✅ Valider'}
                     </button>
                     <button
                       onClick={() => ouvrirEdition(q)}
@@ -403,7 +531,9 @@ export default function FileValidation() {
                 </>
               )}
             </div>
-          ))}
+              ))}
+            </>
+          )}
         </div>
       )}
     </div>

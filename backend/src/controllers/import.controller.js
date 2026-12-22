@@ -29,8 +29,8 @@ async function traiter(req, res) {
        traitement_demarre_le = now(), traitement_maj_le = now()
        WHERE id = $1
          AND (statut_traitement <> 'en_cours'
-              OR traitement_demarre_le IS NULL
-              OR traitement_demarre_le < now() - ($2 * INTERVAL '1 minute'))
+              OR COALESCE(traitement_maj_le, traitement_demarre_le) IS NULL
+              OR COALESCE(traitement_maj_le, traitement_demarre_le) < now() - ($2 * INTERVAL '1 minute'))
        RETURNING id`,
       [id, delaiVerrou]
     );

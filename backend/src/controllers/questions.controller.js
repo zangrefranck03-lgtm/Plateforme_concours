@@ -1,4 +1,5 @@
 const pool = require('../config/db');
+const { controlerQuestion } = require('../utils/controle-question');
 
 const CHAMPS_MODIFIABLES = [
   'niveau_id', 'matiere_id', 'sous_theme_id', 'type_question_id', 'difficulte',
@@ -118,6 +119,15 @@ async function modifierQuestion(req, res) {
 
     if (champsRecus.length === 0) {
       return res.status(400).json({ erreur: 'Aucun champ modifiable fourni' });
+    }
+
+    const actuelle = await pool.query(
+      'SELECT statut, enonce, choix, type_reponse, reponse_correcte FROM questions WHERE id = $1',
+      [id]
+    );
+    if (actuelle.rows[0]?.statut === 'validee') {
+      const problemes = controlerQuestion({ ...actuelle.rows[0], ...req.body });
+      if (problemes.length) return res.status(400).json({ erreur: problemes.join(' '), problemes });
     }
 
     const sets = champsRecus.map((champ, i) => `${champ} = $${i + 1}`);
