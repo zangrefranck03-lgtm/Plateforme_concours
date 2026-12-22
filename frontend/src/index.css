@@ -1,38 +1,23 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Work+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  color: #1d2940;
-  background-color: #faf6ef;
+@layer base {
+  body { @apply bg-papier text-encre font-corps antialiased; }
+  h1, h2 { letter-spacing: -0.02em; }
+  input:not([type=checkbox]):not([type=radio]), select, textarea { @apply rounded-xl; min-height: 2.75rem; }
+  button { min-height: 2rem; }
+  :focus-visible { outline: 3px solid #FFB224; outline-offset: 2px; }
+  img { max-width: 100%; }
 }
 
-html {
-  scroll-behavior: smooth;
-}
+/* Toutes les cartes blanches bordées reçoivent la même profondeur */
+.bg-white.border { box-shadow: 0 1px 2px rgb(29 27 76 / .04), 0 8px 24px -16px rgb(29 27 76 / .18); }
+.font-donnee { font-variant-numeric: tabular-nums; }
 
-body {
-  margin: 0;
-  background:
-    radial-gradient(circle at top left, rgba(255, 201, 103, 0.18), transparent 30%),
-    radial-gradient(circle at bottom right, rgba(101, 162, 255, 0.12), transparent 25%),
-    #faf6ef;
-  color: #1d2940;
-  font-family: 'Work Sans', sans-serif;
-}
-
-img {
-  max-width: 100%;
-  display: block;
-}
-
-button,
-input,
-select {
-  font: inherit;
-}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* Le sceau : anneau de progression stylisé façon cachet officiel,
    l'élément signature du projet — utilisé pour les scores et séries. */

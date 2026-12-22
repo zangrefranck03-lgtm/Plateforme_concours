@@ -47,18 +47,22 @@ export default function Connexion() {
   }
 
   return (
-    <div className="min-h-screen bg-encre flex items-center justify-center px-6">
-      <div className="w-full max-w-sm">
+    <div className="min-h-screen grid lg:grid-cols-2 bg-papier">
+      <div className="hidden lg:flex flex-col justify-end p-14 bg-gradient-to-br from-encre-900 to-encre-600 text-white">
+        <p className="text-5xl font-extrabold leading-tight max-w-md">Prépare ton BEPC, ton BAC ou ta Licence.</p>
+        <p className="mt-4 text-encre-100">Révisions quotidiennes et examens blancs.</p>
+      </div>
+      <div className="w-full max-w-sm m-auto px-6 py-10">
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-sceau bg-or text-encre font-display font-bold text-xl mb-4">
             SC
           </div>
-          <h1 className="font-display font-semibold text-2xl text-papier">Succès Concours</h1>
-          <p className="font-corps text-encre-100 text-sm mt-1">Connecte-toi pour continuer tes révisions</p>
+          <h1 className="font-display font-semibold text-2xl text-encre">Succès Concours</h1>
+          <p className="font-corps text-ardoise text-sm mt-1">Connecte-toi pour continuer tes révisions</p>
         </div>
 
         {modeOublie ? (
-          <form onSubmit={demanderReinitialisation} className="bg-papier rounded-2xl p-6 shadow-xl">
+          <form onSubmit={demanderReinitialisation} className="bg-white border border-encre-100 rounded-2xl p-6">
             {erreurOublie && (
               <p className="mb-4 text-sm font-corps text-erreur bg-erreur/10 rounded-lg px-3 py-2">{erreurOublie}</p>
             )}
@@ -78,7 +82,7 @@ export default function Connexion() {
             </label>
             <button
               type="submit" disabled={enCoursOublie}
-              className="w-full bg-encre text-papier font-corps font-semibold rounded-lg py-2.5 hover:bg-encre-600 transition disabled:opacity-60"
+              className="w-full bg-encre text-papier font-corps font-semibold rounded-xl py-3 hover:bg-encre-600 transition disabled:opacity-60"
             >
               {enCoursOublie ? 'Envoi...' : 'Envoyer le lien'}
             </button>
@@ -90,7 +94,7 @@ export default function Connexion() {
             </button>
           </form>
         ) : (
-          <form onSubmit={soumettre} className="bg-papier rounded-2xl p-6 shadow-xl">
+          <form onSubmit={soumettre} className="bg-white border border-encre-100 rounded-2xl p-6">
             {erreur && (
               <p className="mb-4 text-sm font-corps text-erreur bg-erreur/10 rounded-lg px-3 py-2">{erreur}</p>
             )}
@@ -120,15 +124,15 @@ export default function Connexion() {
             </div>
             <button
               type="submit" disabled={enCours}
-              className="w-full bg-encre text-papier font-corps font-semibold rounded-lg py-2.5 hover:bg-encre-600 transition disabled:opacity-60"
+              className="w-full bg-encre text-papier font-corps font-semibold rounded-xl py-3 hover:bg-encre-600 transition disabled:opacity-60"
             >
               {enCours ? 'Connexion...' : 'Se connecter'}
             </button>
           </form>
         )}
 
-        <p className="text-center mt-6 font-corps text-sm text-encre-100">
-          Pas encore de compte ? <Link to="/inscription" className="text-or font-semibold">Inscris-toi</Link>
+        <p className="text-center mt-6 font-corps text-sm text-ardoise">
+          Pas encore de compte ? <Link to="/inscription" className="text-or-600 font-semibold">Inscris-toi</Link>
         </p>
       </div>
     </div>

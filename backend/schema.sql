@@ -275,11 +275,14 @@ CREATE TABLE paiements (
     moyen_paiement          moyen_paiement NOT NULL,
     telephone_paiement      VARCHAR(20),
     reference_transaction   VARCHAR(100),
+    message_preuve          TEXT,
     statut                  statut_paiement NOT NULL DEFAULT 'en_attente',
     date_paiement           TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE INDEX idx_paiements_abonnement ON paiements(abonnement_id);
+CREATE UNIQUE INDEX paiements_preuve_unique
+    ON paiements (md5(message_preuve)) WHERE statut <> 'echoue';
 
 
 -- ---------------------------------------------------------------------

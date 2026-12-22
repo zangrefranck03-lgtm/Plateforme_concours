@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import heroImage from '../../assets/hero.png';
 import { api } from '../../api/client';
-import { useAuth } from '../../context/useAuth';
+import PaiementManuel from '../../components/PaiementManuel';
 
 const FORMULES = [
   { id: 'mensuel', nom: 'Mensuel', prix: '2 000 FCFA', periode: '/ mois', accent: 'bg-[#fff1da]' },
@@ -9,49 +9,22 @@ const FORMULES = [
   { id: 'annuel', nom: 'Annuel', prix: '18 000 FCFA', periode: '/ an', accent: 'bg-[#eefaf1]' },
 ];
 
-const MOYENS = [
-  { id: 'orange_money', libelle: 'Orange Money', mobile: true },
-  { id: 'moov_money', libelle: 'Moov Money', mobile: true },
-  { id: 'wave_money', libelle: 'Wave', mobile: true },
-  { id: 'telecel_money', libelle: 'Telecel Money', mobile: true },
-  { id: 'coris_money', libelle: 'Coris Money', mobile: true },
-  { id: 'carte_bancaire', libelle: 'Carte bancaire', mobile: false },
-];
-
 const BENEFICES = [
   'Exercices illimités',
   'Examens blancs réalistes',
   'Suivi de progression',
-  'Accès instantané après paiement',
+  'Activation après vérification du paiement',
 ];
 
 const METHODES = [
   { id: 'orange_money', libelle: 'Orange Money', couleur: 'bg-[#ffb703] text-[#1b1b1b]' },
-  { id: 'moov_money', libelle: 'Moov', couleur: 'bg-[#1d4ed8] text-white' },
   { id: 'wave_money', libelle: 'Wave', couleur: 'bg-[#06b6d4] text-white' },
-  { id: 'carte_bancaire', libelle: 'Carte', couleur: 'bg-[#111827] text-white' },
 ];
 
-// Miroir de la normalisation côté backend (utils/burkina.js) pour
-// valider le numéro avant d'appeler l'API.
-function normaliserTelephone(telephone) {
-  const chiffres = String(telephone || '').replace(/\D/g, '');
-  let local = chiffres;
-  if (local.startsWith('00226')) local = local.slice(5);
-  else if (local.startsWith('226')) local = local.slice(3);
-  if (!/^\d{8}$/.test(local)) return null;
-  return `+226${local}`;
-}
-
 export default function Abonnement() {
-  const { utilisateur } = useAuth();
   const [statut, setStatut] = useState(null);
   const [formuleChoisie, setFormuleChoisie] = useState(null);
-  const [moyen, setMoyen] = useState('orange_money');
-  const [telephone, setTelephone] = useState('');
-  const [enCours, setEnCours] = useState(false);
   const [message, setMessage] = useState('');
-  const [erreur, setErreur] = useState('');
 
   function rafraichir() {
     api.get('/abonnements/moi').then(setStatut);
@@ -59,49 +32,11 @@ export default function Abonnement() {
 
   useEffect(rafraichir, []);
 
-  const moyenChoisi = MOYENS.find((m) => m.id === moyen);
-  const telephoneEffectif = telephone || utilisateur?.telephone || '';
   const formule = FORMULES.find((f) => f.id === formuleChoisie);
 
   function choisir(id) {
     setFormuleChoisie(id);
-    setMoyen('orange_money');
     setMessage('');
-    setErreur('');
-  }
-
-  async function souscrire() {
-    setErreur('');
-    setMessage('');
-
-    let telephoneNormalise = null;
-    if (moyenChoisi.mobile) {
-      telephoneNormalise = normaliserTelephone(telephoneEffectif);
-      if (!telephoneNormalise) {
-        setErreur('Numéro Mobile Money burkinabè invalide. Format attendu : +226XXXXXXXX');
-        return;
-      }
-    }
-
-    setEnCours(true);
-    try {
-      const abo = await api.post('/abonnements', { formule: formuleChoisie });
-      await api.post('/paiements', {
-        abonnement_id: abo.id,
-        moyen_paiement: moyen,
-        telephone_paiement: telephoneNormalise,
-      });
-      setMessage(
-        "Paiement enregistré. Aucune passerelle Mobile Money n'est encore branchée — ton abonnement sera activé dès confirmation du paiement."
-      );
-      setFormuleChoisie(null);
-      setTelephone('');
-      rafraichir();
-    } catch (err) {
-      setErreur(err.message || 'Impossible de lancer le paiement');
-    } finally {
-      setEnCours(false);
-    }
   }
 
   if (!statut) return <p className="p-6 font-corps text-ardoise">Chargement...</p>;
@@ -209,64 +144,13 @@ export default function Abonnement() {
             </div>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-[28px] border border-[#f0d9a4] bg-white shadow-[0_12px_30px_rgba(33,42,62,0.06)]">
-            <div className="bg-[#fffaf1] px-5 py-4 md:px-6">
-              <p className="font-display text-2xl font-semibold text-encre">Finaliser l’abonnement</p>
-              <p className="mt-1 font-corps text-sm text-ardoise">
-                {formule.nom} — {formule.prix} {formule.periode}
-              </p>
-            </div>
-
-            <div className="p-5 md:p-6">
-              {erreur && (
-                <p className="mb-4 rounded-xl bg-[#fde8e8] px-3 py-2 font-corps text-sm text-[#a33a3a]">{erreur}</p>
-              )}
-
-              <label className="block mb-4">
-                <span className="font-corps text-sm text-encre-600 font-medium">Moyen de paiement</span>
-                <select
-                  value={moyen}
-                  onChange={(e) => setMoyen(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[#ebdfcf] bg-white px-3 py-3 font-corps text-encre focus:outline-none focus:ring-2 focus:ring-or"
-                >
-                  {MOYENS.map((m) => (
-                    <option key={m.id} value={m.id}>{m.libelle}</option>
-                  ))}
-                </select>
-              </label>
-
-              {moyenChoisi.mobile && (
-                <label className="block mb-5">
-                  <span className="font-corps text-sm text-encre-600 font-medium">Numéro Mobile Money</span>
-                  <input
-                    type="tel"
-                    inputMode="tel"
-                    value={telephoneEffectif}
-                    onChange={(e) => setTelephone(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-[#ebdfcf] bg-white px-3 py-3 font-corps text-encre focus:outline-none focus:ring-2 focus:ring-or"
-                    placeholder="+226 70 00 00 00"
-                  />
-                </label>
-              )}
-
-              <div className="flex flex-col gap-3 sm:flex-row">
-                <button
-                  onClick={souscrire}
-                  disabled={enCours || (moyenChoisi.mobile && !telephone)}
-                  className="flex-1 rounded-xl bg-or px-4 py-3 font-corps font-semibold text-encre transition hover:brightness-95 disabled:opacity-60"
-                >
-                  {enCours ? 'Enregistrement...' : 'Payer maintenant'}
-                </button>
-                <button
-                  onClick={() => { setFormuleChoisie(null); setErreur(''); setMessage(''); }}
-                  disabled={enCours}
-                  className="rounded-xl bg-encre-100 px-4 py-3 font-corps font-semibold text-encre transition hover:bg-[#e7dfd4] disabled:opacity-60"
-                >
-                  Annuler
-                </button>
-              </div>
-            </div>
-          </div>
+          <PaiementManuel
+            key={formule.id}
+            formule={formule}
+            montant={Number(formule.prix.replace(/\D/g, ''))}
+            onAnnuler={() => setFormuleChoisie(null)}
+            onEnvoye={(texte) => { setMessage(texte); setFormuleChoisie(null); rafraichir(); }}
+          />
         )}
       </div>
     </div>

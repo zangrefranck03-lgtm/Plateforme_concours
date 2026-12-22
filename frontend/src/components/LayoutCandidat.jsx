@@ -16,10 +16,10 @@ export default function LayoutCandidat() {
   return (
     <div className="min-h-screen bg-papier md:flex">
       {/* Sidebar — écrans larges (bureau) */}
-      <aside className="hidden md:flex md:flex-col w-64 bg-encre text-papier shrink-0">
-        <div className="px-5 py-5 border-b border-encre-400">
-          <p className="font-display font-semibold text-lg">Succès Concours</p>
-          <p className="font-corps text-xs text-encre-100 mt-0.5">{utilisateur?.nom_complet}</p>
+      <aside className="hidden md:flex md:flex-col w-64 bg-white border-r border-encre-100 shrink-0 sticky top-0 h-screen">
+        <div className="px-6 py-6">
+          <p className="font-display font-bold text-lg text-encre">Succès Concours</p>
+          <p className="font-corps text-xs text-ardoise mt-0.5">{utilisateur?.nom_complet}</p>
         </div>
         <nav className="flex-1 px-3 py-4 space-y-1">
           {ONGLETS.map((o) => {
@@ -28,8 +28,8 @@ export default function LayoutCandidat() {
               <NavLink
                 key={o.chemin} to={o.chemin} end={o.chemin === '/'}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2 rounded-lg font-corps text-sm transition ${
-                    isActive ? 'bg-or text-encre font-semibold' : 'text-encre-100 hover:bg-encre-600'
+                  `flex items-center gap-3 px-4 py-3 rounded-xl font-corps text-sm transition ${
+                    isActive ? 'bg-encre text-white font-semibold' : 'text-ardoise hover:bg-encre-50 hover:text-encre'
                   }`
                 }
               >
@@ -39,10 +39,10 @@ export default function LayoutCandidat() {
             );
           })}
         </nav>
-        <div className="px-5 py-4 border-t border-encre-400">
+        <div className="px-6 py-4 border-t border-encre-100">
           <button
             onClick={deconnexion}
-            className="font-corps text-xs text-encre-100 hover:text-or transition inline-flex items-center gap-2"
+            className="font-corps text-xs text-ardoise hover:text-erreur transition inline-flex items-center gap-2"
           >
             <LogOut size={15} strokeWidth={1.75} />
             Déconnexion
@@ -52,20 +52,20 @@ export default function LayoutCandidat() {
 
       {/* Contenu */}
       <div className="flex-1 md:min-w-0">
-        <main className="pb-20 md:pb-8 max-w-lg md:max-w-3xl w-full mx-auto">
+        <main className="pb-28 md:pb-8 max-w-lg md:max-w-3xl w-full mx-auto">
           <Outlet />
         </main>
 
         {/* Barre en bas — écrans étroits (mobile), masquée sur bureau */}
-        <nav className="md:hidden fixed bottom-0 inset-x-0 bg-encre border-t border-encre-400 flex justify-around py-2">
+        <nav className="md:hidden fixed bottom-3 inset-x-3 z-20 bg-white/95 backdrop-blur border border-encre-100 rounded-2xl shadow-lg flex justify-around p-1.5 mb-[env(safe-area-inset-bottom)]">
           {ONGLETS.map((o) => {
             const Icone = o.icone;
             return (
               <NavLink
                 key={o.chemin} to={o.chemin} end={o.chemin === '/'}
                 className={({ isActive }) =>
-                  `flex flex-col items-center px-3 py-1.5 rounded-lg font-corps text-xs transition ${
-                    isActive ? 'text-or' : 'text-encre-100'
+                  `flex flex-col flex-1 items-center py-1.5 rounded-xl font-corps text-[11px] transition ${
+                    isActive ? 'bg-encre text-white font-semibold' : 'text-ardoise'
                   }`
                 }
               >

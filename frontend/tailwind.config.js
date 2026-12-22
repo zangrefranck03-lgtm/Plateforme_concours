@@ -5,35 +5,24 @@ export default {
     extend: {
       colors: {
         // Bleu nuit — fond studieux, sérieux, celui des soirées de révision
-        encre: {
-          DEFAULT: '#14213D',
-          50: '#EEF1F7',
-          100: '#D4DBE8',
-          400: '#3A4A6B',
-          600: '#1C2B4A',
-          900: '#0B1526',
-        },
-        // Or — la couleur du diplôme, du sceau, de la réussite
-        or: {
-          DEFAULT: '#E8A33D',
-          100: '#FCEDD2',
-          400: '#EFB35F',
-          600: '#C77F1F',
-        },
-        // Papier — fond clair chaud, pas le crème générique
-        papier: '#FAF6EF',
+        encre: { DEFAULT: '#1D1B4C', 50: '#F1F1FA', 100: '#E5E5F1', 400: '#45427F', 600: '#312E6E', 900: '#100F2E' },
+        or: { DEFAULT: '#FFB224', 100: '#FFF2D6', 400: '#FFC555', 600: '#A86400' },
+        papier: '#F7F7FC',
         // États
-        succes: '#2D6A4F',
-        erreur: '#C1432A',
-        ardoise: '#5C6470',
+        succes: '#137A55',
+        erreur: '#C8372D',
+        ardoise: '#5F6180',
       },
       fontFamily: {
-        display: ['"Space Grotesk"', 'sans-serif'],
-        corps: ['"Work Sans"', 'sans-serif'],
-        donnee: ['"IBM Plex Mono"', 'monospace'],
+        display: ['"Plus Jakarta Sans"', 'sans-serif'],
+        corps: ['"Plus Jakarta Sans"', 'sans-serif'],
+        donnee: ['"Plus Jakarta Sans"', 'sans-serif'],
       },
       borderRadius: {
         sceau: '9999px',
+        lg: '0.75rem',
+        xl: '1rem',
+        '2xl': '1.5rem',
       },
       keyframes: {
         fadeIn: {

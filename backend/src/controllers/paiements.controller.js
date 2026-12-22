@@ -3,6 +3,8 @@ const crypto = require('node:crypto');
 const { normaliserTelephoneBurkina, validerMoyenPaiement } = require('../utils/burkina');
 const { initierPaiement } = require('../services/mobile-money.service');
 
+const MONTANTS_ABONNEMENT = Object.freeze({ mensuel: 2000, trimestriel: 5000, annuel: 18000 });
+
 function signatureValide(payload, signature) {
   const secret = process.env.PAYMENT_WEBHOOK_SECRET;
   if (!secret || !signature) return false;
@@ -137,6 +139,74 @@ async function confirmerPaiement(req, res) {
   }
 }
 
+// POST /api/paiements/preuve { formule, moyen_paiement, message }
+// Le candidat a déjà payé : on enregistre sa preuve, un admin la vérifie.
+async function soumettrePreuve(req, res) {
+  const { formule, moyen_paiement, message: messageBrut } = req.body || {};
+  const formuleValide = Object.prototype.hasOwnProperty.call(MONTANTS_ABONNEMENT, formule);
+  const montant = formuleValide ? MONTANTS_ABONNEMENT[formule] : null;
+  if (!montant || !['orange_money', 'wave_money'].includes(moyen_paiement)) {
+    return res.status(400).json({ erreur: 'Formule ou moyen de paiement invalide' });
+  }
+  if (typeof messageBrut !== 'string') {
+    return res.status(400).json({ erreur: 'Le message de confirmation doit être du texte.' });
+  }
+  const message = messageBrut.replace(/\s+/g, ' ').trim();
+  if (message.length < 20 || message.length > 1000) {
+    return res.status(400).json({ erreur: 'Colle le message de confirmation complet reçu après le paiement.' });
+  }
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    // Verrou par utilisateur : évite deux demandes simultanées
+    await client.query('SELECT id FROM utilisateurs WHERE id = $1 FOR UPDATE', [req.user.id]);
+    const attente = await client.query(
+      `SELECT 1 FROM paiements p JOIN abonnements a ON a.id = p.abonnement_id
+       WHERE a.utilisateur_id = $1 AND p.statut = 'en_attente' AND p.message_preuve IS NOT NULL`,
+      [req.user.id]
+    );
+    if (attente.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ erreur: 'Une demande est déjà en cours de vérification.' });
+    }
+    const abo = await client.query(
+      `INSERT INTO abonnements (utilisateur_id, formule, montant, date_debut, date_fin, statut)
+       VALUES ($1, $2, $3, CURRENT_DATE, CURRENT_DATE, 'expire') RETURNING id`,
+      [req.user.id, formule, montant]
+    );
+    await client.query(
+      `INSERT INTO paiements (abonnement_id, montant, moyen_paiement, message_preuve, statut)
+       VALUES ($1, $2, $3, $4, 'en_attente')`,
+      [abo.rows[0].id, montant, moyen_paiement, message]
+    );
+    await client.query('COMMIT');
+    res.status(201).json({ message: 'Demande envoyée. Ton accès premium sera activé après vérification.' });
+  } catch (err) {
+    if (client) await client.query('ROLLBACK').catch(() => {});
+    if (err.code === '23505') return res.status(409).json({ erreur: 'Ce message de paiement a déjà été utilisé.' });
+    console.error('Erreur preuve de paiement :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  } finally {
+    if (client) client.release();
+  }
+}
+
+// POST /api/paiements/:id/rejeter — admin
+async function rejeterPaiement(req, res) {
+  try {
+    const r = await pool.query(
+      "UPDATE paiements SET statut = 'echoue' WHERE id = $1 AND statut = 'en_attente' RETURNING id",
+      [req.params.id]
+    );
+    if (!r.rows.length) return res.status(409).json({ erreur: 'Paiement déjà traité' });
+    res.json({ message: 'Paiement rejeté' });
+  } catch (err) {
+    console.error('Erreur rejet paiement :', err);
+    res.status(500).json({ erreur: 'Erreur serveur' });
+  }
+}
+
 // GET /api/paiements — vue admin
 async function listerPaiements(req, res) {
   try {
@@ -234,4 +304,4 @@ async function traiterWebhook(req, res) {
   }
 }
 
-module.exports = { creerPaiement, confirmerPaiement, listerPaiements, traiterWebhook };
+module.exports = { soumettrePreuve, rejeterPaiement, creerPaiement, confirmerPaiement, listerPaiements, traiterWebhook };

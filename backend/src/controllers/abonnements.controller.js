@@ -8,7 +8,7 @@ async function monAbonnement(req, res) {
     const result = await pool.query(
       `SELECT * FROM abonnements
        WHERE utilisateur_id = $1
-       ORDER BY date_creation DESC LIMIT 1`,
+       ORDER BY (statut = 'actif' AND date_fin >= CURRENT_DATE) DESC NULLS LAST, date_creation DESC LIMIT 1`,
       [req.user.id]
     );
     if (result.rows.length === 0) {

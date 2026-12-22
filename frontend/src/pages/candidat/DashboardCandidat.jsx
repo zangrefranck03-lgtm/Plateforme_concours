@@ -36,7 +36,7 @@ export default function DashboardCandidat() {
 
   const objectifJour = 15; // nombre de questions visées par jour, fixe pour l'instant
   const dejaFaitesAujourdhui = gami?.actif_aujourdhui ? Math.min(objectifJour, dues === 0 ? objectifJour : objectifJour - (dues || 0)) : 0;
-  const pourcentageJour = gami ? Math.min(100, Math.round((dejaFaitesAujourdhui / objectifJour) * 100)) : 0;
+  const pourcentageJour = gami ? Math.max(0, Math.min(100, Math.round((dejaFaitesAujourdhui / objectifJour) * 100))) : 0;
   const examensTermines = (examens || []).filter((e) => e.statut === 'termine');
   const meilleurExamen = examensTermines.reduce(
     (meilleur, e) => {
@@ -47,9 +47,9 @@ export default function DashboardCandidat() {
   );
 
   return (
-    <div className="px-5 py-6 space-y-6">
+    <div className="px-5 py-6 md:py-10 space-y-6">
       <div>
-        <h1 className="font-display font-semibold text-2xl text-encre">
+        <h1 className="font-display font-semibold text-3xl text-encre">
           Bonjour {premierPrenom(utilisateur?.nom_complet)}
         </h1>
         <p className="font-corps text-ardoise text-sm mt-0.5 capitalize">
@@ -65,6 +65,23 @@ export default function DashboardCandidat() {
           <VerificationEmail email={utilisateur.email} />
         </div>
       )}
+
+      <Link to="/revisions" className="block bg-gradient-to-br from-encre to-encre-600 rounded-2xl p-6 shadow-lg hover:shadow-xl transition">
+        <p className="font-corps text-sm text-or font-semibold flex items-center gap-1.5">
+          <Target size={14} />
+          Objectif du jour
+        </p>
+        <p className="font-display font-semibold text-3xl text-white mt-2">
+          {dues > 0 ? `${dues} question${dues > 1 ? 's' : ''}` : 'Nouvelles questions'}
+        </p>
+        <div className="h-2 bg-encre-400 rounded-full overflow-hidden mt-3">
+          <div className="h-full bg-or transition-all" style={{ width: `${pourcentageJour}%` }} />
+        </div>
+        <p className="font-corps mt-5 inline-flex items-center gap-2 bg-or text-encre rounded-xl px-5 py-3 text-sm font-bold">
+          Commencer la révision
+          <ArrowRight size={16} />
+        </p>
+      </Link>
 
       <div className="flex gap-3">
         <div className="flex-1 bg-white border border-encre-100 rounded-xl px-4 py-3 flex items-center gap-2">
@@ -102,39 +119,22 @@ export default function DashboardCandidat() {
         </Link>
       )}
 
-      <Link to="/revisions" className="block bg-encre rounded-2xl px-5 py-5 hover:bg-encre-600 transition">
-        <p className="font-corps text-xs text-or font-semibold tracking-wide uppercase flex items-center gap-1.5">
-          <Target size={14} />
-          Objectif du jour
-        </p>
-        <p className="font-display font-semibold text-lg text-papier mt-1">
-          {dues > 0 ? `${dues} question${dues > 1 ? 's' : ''}` : 'Nouvelles questions'}
-        </p>
-        <div className="h-2 bg-encre-400 rounded-full overflow-hidden mt-3">
-          <div className="h-full bg-or transition-all" style={{ width: `${pourcentageJour}%` }} />
-        </div>
-        <p className="font-corps text-sm text-or font-semibold mt-3 flex items-center gap-1">
-          Commencer la révision
-          <ArrowRight size={16} />
-        </p>
-      </Link>
-
       <div>
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-display font-semibold text-lg text-encre">Choisis ton entraînement</h2>
           <Link to="/progression" className="font-corps text-xs text-or font-semibold">Voir ma progression →</Link>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
           {matieres === null && <p className="col-span-2 font-corps text-sm text-ardoise">Chargement...</p>}
           {matieres?.map((m) => {
             const style = styleMatiere(m.nom);
             return (
               <Link
                 key={m.id} to="/revisions"
-                className="bg-white border border-encre-100 rounded-xl p-4 hover:border-or transition"
+                className="bg-white border border-encre-100 rounded-2xl p-4 hover:border-or hover:-translate-y-0.5 transition"
               >
                 <div
-                  className="w-9 h-9 rounded-lg flex items-center justify-center text-lg mb-2"
+                  className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl mb-3"
                   style={{ backgroundColor: `${style.couleur}1A` }}
                 >
                   {style.icone}
