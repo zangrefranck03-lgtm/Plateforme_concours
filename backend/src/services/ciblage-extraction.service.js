@@ -41,7 +41,7 @@ function extraireIntervalleQuestions(cibles) {
 }
 
 function numeroQuestion(ligne) {
-  const match = /^(?:question\s*)?(\d{1,5})\s*[-.) :]/i.exec(ligne);
+  const match = /^(?:question\s*)?(\d{1,5})\s*[-.):]/i.exec(ligne);
   return match ? Number(match[1]) : null;
 }
 
@@ -53,11 +53,19 @@ function estReponseOuCorrige(ligne) {
   return /^(?:r[eé]ponse|bonne\s+r[eé]ponse|corrig[eé]|solution|r)\s*[:.)-]/i.test(ligne);
 }
 
+function extraireSectionCorrige(texte) {
+  const lignes = String(texte || '').split(/\r?\n/);
+  const debut = lignes.findIndex((ligne) => /^corrig[ée]\s*$/i.test(normaliserLigne(ligne)));
+  return debut === -1 ? '' : lignes.slice(debut).join('\n').trim();
+}
+
 function extraireBlocsQuestions(texte, cibles = '') {
   const intervalle = extraireIntervalleQuestions(cibles);
   const lignes = String(texte || '').split(/\r?\n/);
   const blocs = [];
+  const lignesCorrige = [];
   let courant = null;
+  let dansCorrige = false;
 
   const finaliser = () => {
     if (!courant) return;
@@ -71,6 +79,16 @@ function extraireBlocsQuestions(texte, cibles = '') {
 
   for (const ligneBrute of lignes) {
     const ligne = normaliserLigne(ligneBrute);
+    if (/^corrig[ée]\s*$/i.test(ligne)) {
+      finaliser();
+      dansCorrige = true;
+      lignesCorrige.push(ligne);
+      continue;
+    }
+    if (dansCorrige) {
+      lignesCorrige.push(ligne);
+      continue;
+    }
     if (!ligne) {
       if (courant) courant.lignes.push('');
       continue;
@@ -84,13 +102,15 @@ function extraireBlocsQuestions(texte, cibles = '') {
     }
   }
   finaliser();
-  return blocs.join('\n\n');
+  return [blocs.join('\n\n'), lignesCorrige.join('\n')].filter(Boolean).join('\n\n');
 }
 
 function preparerTextePourQuestions(texte, options = {}) {
   const textePages = filtrerPages(texte, options.pagesCibles);
   const cible = extraireBlocsQuestions(textePages, options.ciblesExtraction);
-  const retenu = cible && cible.length >= 50 ? cible : textePages;
+  let retenu = cible && cible.length >= 50 ? cible : textePages;
+  const corrige = extraireSectionCorrige(texte);
+  if (corrige && !extraireSectionCorrige(retenu)) retenu = `${retenu.trim()}\n\n${corrige}`;
   return {
     texte: retenu,
     cibleAppliquee: retenu !== texte,

@@ -2,7 +2,10 @@ const pool = require('../config/db');
 const { evaluerReponse } = require('../utils/evaluation');
 const { verifierEtAttribuerBadges } = require('../utils/badges');
 
-// POST /api/examens  { niveau_id, matiere_id?, concours_id?, nb_questions, bareme? }
+const NB_QUESTIONS_EXAMEN = 50;
+const DUREE_EXAMEN_SECONDES = 60 * 60;
+
+// POST /api/examens  { niveau_id, matiere_id?, concours_id? }
 // Sélectionne aléatoirement des questions validées correspondant aux
 // critères, crée l'examen et ses lignes examen_questions, puis renvoie
 // les questions SANS la réponse correcte (elle serait sinon visible dans
@@ -12,14 +15,10 @@ async function demarrerExamen(req, res) {
   let transactionActive = false;
   try {
     client = await pool.connect();
-    const { niveau_id, matiere_id, concours_id, bareme } = req.body;
-    const nbQuestions = parseInt(req.body.nb_questions, 10) || 20;
+    const { niveau_id, matiere_id, concours_id } = req.body;
 
     if (!niveau_id) {
       return res.status(400).json({ erreur: 'Champ obligatoire : niveau_id' });
-    }
-    if (nbQuestions < 1 || nbQuestions > 100) {
-      return res.status(400).json({ erreur: 'nb_questions doit être entre 1 et 100' });
     }
 
     const conditions = [`statut = 'validee'`, `niveau_id = $1`];
@@ -32,7 +31,7 @@ async function demarrerExamen(req, res) {
       params.push(concours_id);
       conditions.push(`concours_id = $${params.length}`);
     }
-    params.push(nbQuestions);
+    params.push(NB_QUESTIONS_EXAMEN);
 
     await client.query('BEGIN');
     transactionActive = true;
@@ -46,16 +45,18 @@ async function demarrerExamen(req, res) {
       params
     );
 
-    if (questions.rows.length === 0) {
+    if (questions.rows.length < NB_QUESTIONS_EXAMEN) {
       await client.query('ROLLBACK');
       transactionActive = false;
-      return res.status(404).json({ erreur: 'Aucune question validée ne correspond à ces critères' });
+      return res.status(422).json({
+        erreur: `Un examen nécessite ${NB_QUESTIONS_EXAMEN} questions validées; ${questions.rows.length} seulement correspondent à ces critères.`,
+      });
     }
 
     const examen = await client.query(
       `INSERT INTO examens_blancs (utilisateur_id, niveau_id, matiere_id, duree_secondes, bareme, statut)
-       VALUES ($1, $2, $3, 0, COALESCE($4, 20), 'en_cours') RETURNING *`,
-      [req.user.id, niveau_id, matiere_id || null, bareme]
+       VALUES ($1, $2, $3, $4, 50, 'en_cours') RETURNING *`,
+      [req.user.id, niveau_id, matiere_id || null, DUREE_EXAMEN_SECONDES]
     );
 
     let ordre = 1;
@@ -109,6 +110,9 @@ async function repondre(req, res) {
     if (!question_id) {
       return res.status(400).json({ erreur: 'Champ obligatoire : question_id' });
     }
+    if (reponse_donnee !== null && typeof reponse_donnee !== 'string') {
+      return res.status(400).json({ erreur: 'reponse_donnee doit être une chaîne ou null.' });
+    }
 
     const check = await verifierProprietaire(id, req.user.id);
     if (!check.existe) return res.status(404).json({ erreur: 'Examen introuvable' });
@@ -116,24 +120,44 @@ async function repondre(req, res) {
     if (check.examen.statut !== 'en_cours') {
       return res.status(409).json({ erreur: 'Cet examen est déjà terminé' });
     }
+    const dureeMaximale = Number(check.examen.duree_secondes);
+    const dateDebut = new Date(check.examen.date_debut).getTime();
+    if (dureeMaximale > 0 && Date.now() >= dateDebut + dureeMaximale * 1000) {
+      return res.status(409).json({ erreur: 'Le temps est écoulé; les réponses ne sont plus acceptées.' });
+    }
+
+    const reponse = typeof reponse_donnee === 'string' ? reponse_donnee.trim() : '';
+    const dansExamen = await pool.query(
+      'SELECT 1 FROM examen_questions WHERE examen_id = $1 AND question_id = $2',
+      [id, question_id]
+    );
+    if (dansExamen.rows.length === 0) {
+      return res.status(404).json({ erreur: 'Cette question ne fait pas partie de cet examen' });
+    }
+
+    if (!reponse) {
+      await pool.query(
+        `UPDATE examen_questions
+         SET reponse_utilisateur = NULL, est_correcte = NULL, temps_reponse_secondes = NULL
+         WHERE examen_id = $1 AND question_id = $2`,
+        [id, question_id]
+      );
+      return res.json({ est_correcte: null });
+    }
 
     const question = await pool.query(
       'SELECT type_reponse, reponse_correcte FROM questions WHERE id = $1', [question_id]
     );
     if (question.rows.length === 0) return res.status(404).json({ erreur: 'Question introuvable' });
 
-    const estCorrecte = evaluerReponse(question.rows[0], reponse_donnee);
+    const estCorrecte = evaluerReponse(question.rows[0], reponse);
 
-    const result = await pool.query(
+    await pool.query(
       `UPDATE examen_questions
        SET reponse_utilisateur = $1, est_correcte = $2, temps_reponse_secondes = $3
-       WHERE examen_id = $4 AND question_id = $5
-       RETURNING *`,
-      [reponse_donnee, estCorrecte, temps_reponse_secondes || null, id, question_id]
+       WHERE examen_id = $4 AND question_id = $5`,
+      [reponse, estCorrecte, temps_reponse_secondes || null, id, question_id]
     );
-    if (result.rows.length === 0) {
-      return res.status(404).json({ erreur: 'Cette question ne fait pas partie de cet examen' });
-    }
 
     res.json({ est_correcte: estCorrecte });
   } catch (err) {
@@ -203,7 +227,10 @@ async function terminerExamen(req, res) {
     const examen = await client.query(
       `UPDATE examens_blancs
        SET statut = 'termine', date_fin = now(),
-           duree_secondes = EXTRACT(EPOCH FROM (now() - date_debut))::INTEGER,
+           duree_secondes = CASE
+             WHEN duree_secondes > 0 THEN LEAST(duree_secondes, EXTRACT(EPOCH FROM (now() - date_debut))::INTEGER)
+             ELSE EXTRACT(EPOCH FROM (now() - date_debut))::INTEGER
+           END,
            note = $1, nb_bonnes_reponses = $2, nb_mauvaises_reponses = $3, nb_non_reponses = $4
        WHERE id = $5 RETURNING *`,
       [note, nbBonnes, nbMauvaises, nbNonReponses, id]
@@ -244,10 +271,11 @@ async function obtenirExamen(req, res) {
 
     const detailSql = check.examen.statut === 'termine'
       ? `SELECT eq.ordre, eq.reponse_utilisateur, eq.est_correcte, eq.temps_reponse_secondes,
-                q.enonce, q.choix, q.reponse_correcte, q.explication
+                eq.question_id AS id, q.enonce, q.choix, q.reponse_correcte, q.explication
          FROM examen_questions eq JOIN questions q ON q.id = eq.question_id
          WHERE eq.examen_id = $1 ORDER BY eq.ordre`
-      : `SELECT eq.ordre, q.enonce, q.choix, q.type_reponse
+      : `SELECT eq.ordre, eq.question_id AS id, eq.reponse_utilisateur,
+                q.enonce, q.choix, q.type_reponse
          FROM examen_questions eq JOIN questions q ON q.id = eq.question_id
          WHERE eq.examen_id = $1 ORDER BY eq.ordre`;
 

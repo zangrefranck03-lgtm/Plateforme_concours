@@ -8,7 +8,6 @@ export default function Examens() {
   const [matieres, setMatieres] = useState([]);
   const [niveauId, setNiveauId] = useState('');
   const [matiereId, setMatiereId] = useState('');
-  const [nbQuestions, setNbQuestions] = useState(10);
   const [historique, setHistorique] = useState([]);
   const [erreur, setErreur] = useState('');
   const [demarrage, setDemarrage] = useState(false);
@@ -37,7 +36,6 @@ export default function Examens() {
       const { examen } = await api.post('/examens', {
         niveau_id: Number(niveauId),
         matiere_id: matiereId ? Number(matiereId) : undefined,
-        nb_questions: Number(nbQuestions),
       });
       navigate(`/examens/${examen.id}`);
     } catch (err) {
@@ -75,14 +73,10 @@ export default function Examens() {
             </select>
           </label>
 
-          <label className="block">
-            <span className="font-corps text-sm text-encre-600 font-medium">Nombre de questions</span>
-            <input
-              type="number" min={1} max={100} value={nbQuestions}
-              onChange={(e) => setNbQuestions(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-encre-100 px-3 py-2 font-corps"
-            />
-          </label>
+          <div className="rounded-lg bg-or-100 px-4 py-3">
+            <p className="font-corps text-sm font-semibold text-encre">Format concours</p>
+            <p className="font-corps text-sm text-encre-600">50 questions · 1 heure · note sur 50</p>
+          </div>
 
           <button
             type="submit" disabled={demarrage}

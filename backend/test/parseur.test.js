@@ -241,3 +241,49 @@ test('regroupe les choix qui se poursuivent sur plusieurs lignes', () => {
   assert.match(questions[0].choix.C, /complement important/);
   assert.equal(questions[0].reponse_correcte, 'A');
 });
+
+test('sépare les choix regroupés sur une ligne et lit un corrigé en colonnes', () => {
+  const questions = parserQuestions([
+    '1. Histoire du Burkina Faso 104 1 - 104',
+    '2. Géographie du Burkina Faso 103 105 - 207',
+    '1. En quelle année la Haute-Volta a-t-elle accédé à l’indépendance ?',
+    'A. 1962 B. 1958',
+    '[Page 2]',
+    'Nom du document | Page 2',
+    'C. 1964 D. 1960',
+    '2. Quelle est la date de la fête de l’indépendance ?',
+    'A. 3 janvier B. 5 août',
+    'C. 11 décembre D. 4 août',
+    '217. Quel est l’âge minimum pour être candidat selon la Constitution de',
+    '1991 ?',
+    'A. 25 ans B. 40 ans',
+    'C. 35 ans D. 30 ans',
+    '3. Quel prix Nobel Mandela a-t-il reçu ?',
+    'A. Le prix Nobel de la paix (avec F. W. de Klerk) B. Le prix Nobel d’économie',
+    'C. Le prix Nobel de médecine D. Le prix Nobel de littérature',
+    '1000. Quelle est la dernière question ?',
+    'A. Choix A B. Choix B',
+    'C. Choix C D. Choix D',
+    'CORRIGÉ',
+    '1 C 126 D 251 C 376 A 501 A 626 A 751 A 876 D',
+    '2 A 3 A 217 D',
+    '100',
+    '0 D',
+  ].join('\n'), { reponseOptionnelle: true });
+
+  assert.equal(questions.length, 5);
+  assert.deepEqual(questions[0].choix, {
+    A: '1962',
+    B: '1958',
+    C: '1964',
+    D: '1960',
+  });
+  assert.equal(questions[0].reponse_correcte, 'C');
+  assert.equal(questions[1].reponse_correcte, 'A');
+  assert.equal(questions[2].enonce, 'Quel est l’âge minimum pour être candidat selon la Constitution de 1991 ?');
+  assert.equal(questions[2].reponse_correcte, 'D');
+  assert.equal(questions[3].choix.A, 'Le prix Nobel de la paix (avec F. W. de Klerk)');
+  assert.equal(questions[3].choix.F, undefined);
+  assert.equal(questions[3].reponse_correcte, 'A');
+  assert.equal(questions[4].reponse_correcte, 'D');
+});

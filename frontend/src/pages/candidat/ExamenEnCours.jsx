@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../../api/client';
 import Sceau from '../../components/Sceau';
@@ -15,29 +15,74 @@ export default function ExamenEnCours() {
   const [donnees, setDonnees] = useState(null);
   const [index, setIndex] = useState(0);
   const [reponses, setReponses] = useState({});
+  const [sauvegardeReponse, setSauvegardeReponse] = useState(false);
   const [signalees, setSignalees] = useState(new Set());
   const [vueResume, setVueResume] = useState(false);
   const [envoi, setEnvoi] = useState(false);
+  const [erreur, setErreur] = useState('');
   const [ecoule, setEcoule] = useState(0);
   const [nouveauxBadges, setNouveauxBadges] = useState([]);
-  const debutRef = useRef(null);
+  const soumissionEnCoursRef = useRef(false);
 
-  useEffect(() => {
-    api.get(`/examens/${id}`).then((d) => {
-      setDonnees(d);
-      if (d.examen.statut === 'en_cours') debutRef.current = new Date(d.examen.date_debut).getTime();
-    });
+  const confirmerSoumission = useCallback(async () => {
+    if (soumissionEnCoursRef.current) return;
+    soumissionEnCoursRef.current = true;
+    setEnvoi(true);
+    setErreur('');
+    try {
+      const resultatFinal = await api.post(`/examens/${id}/terminer`);
+      if (resultatFinal.nouveaux_badges?.length > 0) setNouveauxBadges(resultatFinal.nouveaux_badges);
+      const maj = await api.get(`/examens/${id}`);
+      setDonnees(maj);
+    } catch (err) {
+      setErreur(err.message || 'Impossible de soumettre cet examen');
+      soumissionEnCoursRef.current = false;
+    } finally {
+      setEnvoi(false);
+    }
   }, [id]);
 
   useEffect(() => {
-    if (!debutRef.current) return;
-    const intervalle = setInterval(() => {
-      setEcoule(Math.floor((Date.now() - debutRef.current) / 1000));
-    }, 1000);
-    return () => clearInterval(intervalle);
-  }, [donnees]);
+    soumissionEnCoursRef.current = false;
+    let actif = true;
+    api.get(`/examens/${id}`)
+      .then((d) => {
+        if (!actif) return;
+        const reponsesEnregistrees = {};
+        d.questions.forEach((question, index) => {
+          if (!question.reponse_utilisateur) return;
+          const lettres = question.reponse_utilisateur.split(',').map((lettre) => lettre.trim()).filter(Boolean);
+          reponsesEnregistrees[index] = question.type_reponse === 'multiple' ? lettres : lettres[0] || '';
+        });
+        setReponses(reponsesEnregistrees);
+        setDonnees(d);
+      })
+      .catch((err) => { if (actif) setErreur(err.message || 'Impossible de charger cet examen'); });
+    return () => { actif = false; };
+  }, [id]);
 
-  if (!donnees) return <p className="p-6 font-corps text-ardoise">Chargement...</p>;
+  useEffect(() => {
+    if (!donnees || donnees.examen.statut !== 'en_cours') return undefined;
+    const debut = new Date(donnees.examen.date_debut).getTime();
+    if (!Number.isFinite(debut)) return undefined;
+
+    const dureeMaximale = Number(donnees.examen.duree_secondes) || 0;
+    const actualiserChronometre = () => {
+      const secondesEcoulees = Math.max(0, Math.floor((Date.now() - debut) / 1000));
+      setEcoule(secondesEcoulees);
+      if (dureeMaximale > 0 && secondesEcoulees >= dureeMaximale && !soumissionEnCoursRef.current) {
+        void confirmerSoumission();
+      }
+    };
+
+    actualiserChronometre();
+    const intervalle = setInterval(actualiserChronometre, 1000);
+    return () => clearInterval(intervalle);
+  }, [donnees, confirmerSoumission]);
+
+  if (!donnees) {
+    return <p className="p-6 font-corps text-ardoise">{erreur || 'Chargement...'}</p>;
+  }
 
   const { examen, questions } = donnees;
   const termine = examen.statut === 'termine';
@@ -63,24 +108,33 @@ export default function ExamenEnCours() {
         </div>
 
         <div className="space-y-3">
-          {questions.map((q, i) => (
-            <div key={i} className="bg-white border border-encre-100 rounded-xl p-4">
-              <p className="font-corps font-medium text-encre mb-2">{i + 1}. {q.enonce}</p>
-              {q.choix && Object.entries(q.choix).map(([lettre, texte]) => {
-                let style = 'text-ardoise';
-                if (lettre === q.reponse_correcte) style = 'text-succes font-semibold';
-                else if (lettre === q.reponse_utilisateur) style = 'text-erreur font-semibold';
-                return (
-                  <p key={lettre} className={`font-corps text-sm ${style}`}>
-                    {lettre}. {texte}
-                    {lettre === q.reponse_utilisateur && lettre !== q.reponse_correcte && '  (ta réponse)'}
-                    {lettre === q.reponse_correcte && '  ✓'}
-                  </p>
-                );
-              })}
-              {q.explication && <p className="font-corps text-xs text-ardoise mt-2 italic">{q.explication}</p>}
-            </div>
-          ))}
+          {questions.map((q, i) => {
+            const bonnesReponses = new Set(String(q.reponse_correcte || '').split(',').map((valeur) => valeur.trim().toUpperCase()));
+            const reponsesDonnees = new Set(String(q.reponse_utilisateur || '').split(',').map((valeur) => valeur.trim().toUpperCase()));
+            return (
+              <div key={q.id || i} className="bg-white border border-encre-100 rounded-xl p-4">
+                <p className="font-corps text-xs font-semibold text-ardoise mb-1">
+                  {q.est_correcte ? 'Bonne réponse' : q.reponse_utilisateur ? 'Pas tout à fait' : 'Sans réponse'}
+                </p>
+                <p className="font-corps font-medium text-encre mb-2">{i + 1}. {q.enonce}</p>
+                {q.choix && Object.entries(q.choix).map(([lettre, texte]) => {
+                  const estBonneReponse = bonnesReponses.has(lettre.toUpperCase());
+                  const estReponseDonnee = reponsesDonnees.has(lettre.toUpperCase());
+                  let style = 'text-ardoise';
+                  if (estBonneReponse) style = 'text-succes font-semibold';
+                  else if (estReponseDonnee) style = 'text-erreur font-semibold';
+                  return (
+                    <p key={lettre} className={`font-corps text-sm ${style}`}>
+                      {lettre}. {texte}
+                      {estReponseDonnee && '  (ta réponse)'}
+                      {estBonneReponse && '  ✓'}
+                    </p>
+                  );
+                })}
+                {q.explication && <p className="font-corps text-xs text-ardoise mt-2 italic">{q.explication}</p>}
+              </div>
+            );
+          })}
         </div>
 
         <Link to="/examens" className="block text-center font-corps font-semibold text-or">← Retour aux examens</Link>
@@ -90,8 +144,35 @@ export default function ExamenEnCours() {
   }
 
   async function repondre(lettre) {
-    setReponses((r) => ({ ...r, [index]: lettre }));
-    await api.post(`/examens/${id}/reponses`, { question_id: questions[index].id, reponse_donnee: lettre });
+    if (sauvegardeReponse) return;
+    setErreur('');
+    const precedente = reponses[index];
+    const choixActuels = Array.isArray(precedente) ? precedente : precedente ? [precedente] : [];
+    const prochaine = questions[index].type_reponse === 'multiple'
+      ? choixActuels.includes(lettre)
+        ? choixActuels.filter((choix) => choix !== lettre)
+        : [...choixActuels, lettre].sort()
+      : lettre;
+    const valeurApi = Array.isArray(prochaine) ? prochaine.join(',') : prochaine;
+    setReponses((actuel) => ({ ...actuel, [index]: prochaine }));
+    setSauvegardeReponse(true);
+    try {
+      await api.post(`/examens/${id}/reponses`, {
+        question_id: questions[index].id,
+        reponse_donnee: valeurApi || null,
+      });
+    } catch (err) {
+      setReponses((actuel) => {
+        if (actuel[index] !== prochaine) return actuel;
+        const restauree = { ...actuel };
+        if (precedente === undefined) delete restauree[index];
+        else restauree[index] = precedente;
+        return restauree;
+      });
+      setErreur(err.message || 'Impossible d’enregistrer ta réponse');
+    } finally {
+      setSauvegardeReponse(false);
+    }
   }
 
   function basculerSignalement() {
@@ -103,21 +184,13 @@ export default function ExamenEnCours() {
     });
   }
 
-  async function confirmerSoumission() {
-    setEnvoi(true);
-    try {
-      const resultatFinal = await api.post(`/examens/${id}/terminer`);
-      if (resultatFinal.nouveaux_badges?.length > 0) setNouveauxBadges(resultatFinal.nouveaux_badges);
-      const maj = await api.get(`/examens/${id}`);
-      setDonnees(maj);
-    } finally {
-      setEnvoi(false);
-    }
-  }
-
   // Écran résumé avant soumission finale
   if (vueResume) {
-    const nbRepondues = Object.keys(reponses).length;
+    const nbRepondues = questions.filter((_, questionIndex) => {
+      const reponse = reponses[questionIndex];
+      return Array.isArray(reponse) ? reponse.length > 0 : Boolean(reponse);
+    }).length;
+    const nbNonRepondues = questions.length - nbRepondues;
     return (
       <div className="px-5 py-6">
         <div className="bg-encre-900 text-papier rounded-xl px-4 py-2 inline-flex items-center gap-2 mb-5">
@@ -126,13 +199,25 @@ export default function ExamenEnCours() {
         </div>
 
         <h1 className="font-display font-semibold text-xl text-encre mb-1">Avant de soumettre</h1>
+        {erreur && <p className="text-sm font-corps text-erreur mb-3">{erreur}</p>}
         <p className="font-corps text-sm text-ardoise mb-5">
           {nbRepondues} / {questions.length} question{questions.length > 1 ? 's' : ''} répondue{nbRepondues > 1 ? 's' : ''}
         </p>
+        {nbNonRepondues > 0 && (
+          <div role="alert" className="mb-5 rounded-xl border border-or/40 bg-or-100 px-4 py-3">
+            <p className="font-corps text-sm font-semibold text-encre">
+              Attention : {nbNonRepondues} question{nbNonRepondues > 1 ? 's sont' : ' est'} sans réponse.
+            </p>
+            <p className="font-corps text-sm text-encre-600 mt-1">
+              Tu peux revenir dessus ou soumettre quand même; une question sans réponse ne rapporte aucun point.
+            </p>
+          </div>
+        )}
 
         <div className="grid grid-cols-5 gap-2 mb-6">
           {questions.map((q, i) => {
-            const repondue = reponses[i] !== undefined;
+            const reponse = reponses[i];
+            const repondue = Array.isArray(reponse) ? reponse.length > 0 : Boolean(reponse);
             const signalee = signalees.has(i);
             return (
               <button
@@ -156,10 +241,10 @@ export default function ExamenEnCours() {
             ← Revenir à l'examen
           </button>
           <button
-            onClick={confirmerSoumission} disabled={envoi}
+            onClick={confirmerSoumission} disabled={envoi || sauvegardeReponse}
             className="flex-1 font-corps font-semibold text-encre bg-or rounded-lg py-2.5 disabled:opacity-60"
           >
-            {envoi ? 'Envoi...' : 'Confirmer et soumettre'}
+            {envoi ? 'Envoi...' : nbNonRepondues > 0 ? 'Soumettre malgré les questions sans réponse' : 'Confirmer et soumettre'}
           </button>
         </div>
       </div>
@@ -168,13 +253,18 @@ export default function ExamenEnCours() {
 
   const q = questions[index];
   const estSignalee = signalees.has(index);
+  const dureeMaximale = Number(examen.duree_secondes) || 0;
+  const tempsAffiche = dureeMaximale > 0 ? Math.max(0, dureeMaximale - ecoule) : ecoule;
 
   return (
     <div className="px-5 py-6">
+      {erreur && <p className="mb-4 rounded-lg bg-erreur/10 px-3 py-2 font-corps text-sm text-erreur">{erreur}</p>}
       <div className="flex items-center justify-between mb-4">
         <div className="bg-encre-900 text-papier rounded-lg px-3 py-1.5 inline-flex items-center gap-1.5">
           <span className="text-or text-sm">🔥</span>
-          <span className="font-donnee text-sm font-semibold">{formaterDuree(ecoule)}</span>
+          <span className="font-donnee text-sm font-semibold">
+            {dureeMaximale > 0 ? 'Temps restant' : 'Chrono'} {formaterDuree(tempsAffiche)}
+          </span>
         </div>
         <p className="font-corps text-xs text-ardoise">Question {index + 1} / {questions.length}</p>
       </div>
@@ -194,29 +284,39 @@ export default function ExamenEnCours() {
             🚩
           </button>
         </div>
+        {q.type_reponse === 'multiple' && (
+          <p className="font-corps text-xs text-ardoise mb-3">Plusieurs réponses sont possibles.</p>
+        )}
         <div className="space-y-2">
-          {q.choix && Object.entries(q.choix).map(([lettre, texte]) => (
+          {q.choix && Object.entries(q.choix).map(([lettre, texte]) => {
+            const reponse = reponses[index];
+            const selectionnee = Array.isArray(reponse) ? reponse.includes(lettre) : reponse === lettre;
+            return (
             <button
               key={lettre} onClick={() => repondre(lettre)}
+              disabled={sauvegardeReponse || envoi}
+              aria-pressed={selectionnee}
               className={`w-full text-left border rounded-xl px-4 py-3 font-corps transition ${
-                reponses[index] === lettre ? 'border-or bg-or-100' : 'border-encre-100 hover:border-or'
+                selectionnee ? 'border-or bg-or-100' : 'border-encre-100 hover:border-or'
               }`}
             >
               <span className="font-donnee font-semibold mr-2">{lettre}.</span>{texte}
             </button>
-          ))}
+            );
+          })}
         </div>
       </div>
 
       <div className="flex gap-3 mt-5">
         <button
-          disabled={index === 0} onClick={() => setIndex((i) => i - 1)}
+          disabled={index === 0 || sauvegardeReponse} onClick={() => setIndex((i) => i - 1)}
           className="flex-1 font-corps font-semibold text-encre border border-encre-100 rounded-lg py-2.5 disabled:opacity-30"
         >
           ← Précédent
         </button>
         {index < questions.length - 1 ? (
           <button
+            disabled={sauvegardeReponse}
             onClick={() => setIndex((i) => i + 1)}
             className="flex-1 font-corps font-semibold text-papier bg-encre rounded-lg py-2.5"
           >
@@ -224,6 +324,7 @@ export default function ExamenEnCours() {
           </button>
         ) : (
           <button
+            disabled={sauvegardeReponse}
             onClick={() => setVueResume(true)}
             className="flex-1 font-corps font-semibold text-encre bg-or rounded-lg py-2.5"
           >

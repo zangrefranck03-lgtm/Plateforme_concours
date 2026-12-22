@@ -39,10 +39,17 @@ function normaliserReponseCourte(valeur) {
   return [...new Set(lettres)].join(',');
 }
 
-function extraireChoixEnLigne(texte) {
+function decouperChoixEnLigne(texte) {
   const brut = String(texte || '').trim();
-  const positions = [...brut.matchAll(/(?:^|\s)\(?([A-Ha-h])(?:\)|[.:;-])\s+/g)]
+  const candidates = [...brut.matchAll(/(?:^|\s)\(?([A-Ha-h])(?:\)|[.:;-])\s+/g)]
     .map((match) => ({ lettre: match[1].toUpperCase(), index: match.index + match[0].search(/\(?[A-Ha-h](?:\)|[.:;-])/i) }));
+  const positions = [];
+  for (const candidate of candidates) {
+    if (!positions.length
+      || candidate.lettre.charCodeAt(0) === positions[positions.length - 1].lettre.charCodeAt(0) + 1) {
+      positions.push(candidate);
+    }
+  }
   if (positions.length < 2) return null;
 
   const enonce = brut.slice(0, positions[0].index).trim();
@@ -53,7 +60,12 @@ function extraireChoixEnLigne(texte) {
     const valeur = brut.slice(debut, fin).trim();
     if (valeur) choix[position.lettre] = valeur;
   });
-  return enonce && Object.keys(choix).length >= 2 ? { enonce, choix } : null;
+  return Object.keys(choix).length >= 2 ? { enonce, choix } : null;
+}
+
+function extraireChoixEnLigne(texte) {
+  const resultat = decouperChoixEnLigne(texte);
+  return resultat?.enonce ? resultat : null;
 }
 
 // Normalise un objet "brouillon" en question exploitable par la banque.
@@ -166,10 +178,12 @@ function parserQcmNumerotes(texte, options) {
   let courant = null;
   let pageCourante = null;
   let dernierChoix = null;
+  let dansCorrige = false;
+  let numeroCorrigeIncomplet = null;
 
   const finaliser = () => {
     if (!courant) return;
-    if (!courant.reponse_correcte && corriges.has(courant.numero)) {
+    if (!courant.reponse_correcte && Object.keys(courant.choix).length >= 2 && corriges.has(courant.numero)) {
       courant.reponse_correcte = corriges.get(courant.numero);
     }
     brouillons.push(courant);
@@ -185,11 +199,42 @@ function parserQcmNumerotes(texte, options) {
       pageCourante = `p.${marqueurPage[1]}`;
       continue;
     }
+    if (/^.+\|\s*page\s+\d+\s*$/i.test(ligne)) continue;
 
-    const debutQuestion = /^(?:question\s*)?(\d{1,5})\s*[-.) :]\s*(.+)$/i.exec(ligne);
-    const ligneCorrige = /^(?:question\s*)?(\d{1,5})\s*[-.) :]\s*(?:r[eé]ponse\s*[:.)-]?\s*)?([A-Ha-h](?:\s*(?:[,/+]|\s+et\s+|\s+ou\s+)[A-Ha-h])*)\s*$/i.exec(ligne);
+    const debutQuestion = /^(?:question\s*)?(\d{1,5})\s*[-.):]\s*(.+)$/i.exec(ligne);
+    const ligneCorrige = /^(?:question\s*)?(\d{1,5})\s*[-.):]\s*(?:r[eé]ponse\s*[:.)-]?\s*)?([A-Ha-h](?:\s*(?:[,/+]|\s+et\s+|\s+ou\s+)[A-Ha-h])*)\s*$/i.exec(ligne);
     const choix = /^(?:\(?)([A-Ha-h])(?:\)|[.:;-])\s*(.+)$/.exec(ligne);
     const reponse = /^(?:r[eé]ponse|bonne\s+r[eé]ponse|corrig[eé]|r)\s*[:.)-]\s*(.+)$/i.exec(ligne);
+
+    if (/^corrig[ée]\s*$/i.test(ligne)) {
+      finaliser();
+      dansCorrige = true;
+      continue;
+    }
+
+    if (dansCorrige) {
+      let lignePaires = ligne;
+      if (numeroCorrigeIncomplet) {
+        const suiteNumero = /^(\d)\s+([A-Ha-h])(?=\s|$)/.exec(lignePaires);
+        if (suiteNumero) {
+          corriges.set(`${numeroCorrigeIncomplet}${suiteNumero[1]}`, suiteNumero[2].toUpperCase());
+          lignePaires = lignePaires.slice(suiteNumero[0].length);
+        }
+        numeroCorrigeIncomplet = null;
+      }
+
+      const nombreIncomplet = /^(\d{1,3})$/.exec(lignePaires.trim());
+      if (nombreIncomplet) {
+        numeroCorrigeIncomplet = nombreIncomplet[1];
+        continue;
+      }
+
+      const paires = /(?:^|\s)(\d{1,4})(?:\s*[-.):]\s*|\s+)([A-Ha-h])(?=\s|$)/g;
+      for (const paire of lignePaires.matchAll(paires)) {
+        corriges.set(paire[1], paire[2].toUpperCase());
+      }
+      continue;
+    }
 
     if (ligneCorrige && !/[?¿]/.test(ligne) && ligne.length <= 40) {
       const reponseCourte = normaliserReponseCourte(ligneCorrige[2]);
@@ -206,8 +251,14 @@ function parserQcmNumerotes(texte, options) {
       };
       dernierChoix = inline ? Object.keys(inline.choix).at(-1) : null;
     } else if (courant && choix) {
-      dernierChoix = choix[1].toUpperCase();
-      courant.choix[dernierChoix] = choix[2].trim();
+      const choixEnLigne = decouperChoixEnLigne(ligne);
+      if (choixEnLigne) {
+        Object.assign(courant.choix, choixEnLigne.choix);
+        dernierChoix = Object.keys(choixEnLigne.choix).at(-1);
+      } else {
+        dernierChoix = choix[1].toUpperCase();
+        courant.choix[dernierChoix] = choix[2].trim();
+      }
     } else if (courant && reponse) {
       courant.reponse_correcte = normaliserReponseCourte(reponse[1]) || reponse[1].trim();
     } else if (courant && !/^(?:corrig[eé]|correction|r[eé]ponses?|bonne[s]?\s+r[eé]ponse)/i.test(ligne)) {
@@ -220,7 +271,7 @@ function parserQcmNumerotes(texte, options) {
   }
   finaliser();
   for (const brouillon of brouillons) {
-    if (!brouillon.reponse_correcte && corriges.has(brouillon.numero)) {
+    if (!brouillon.reponse_correcte && Object.keys(brouillon.choix).length >= 2 && corriges.has(brouillon.numero)) {
       brouillon.reponse_correcte = corriges.get(brouillon.numero);
     }
   }
